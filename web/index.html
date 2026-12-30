@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THERMALGUARD — Seasoning Oil 1 | 3D Thermal Monitoring</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="noise-layer"></div>
+  <div id="scrollLaser"></div>
+  <div id="thermalCursor"></div>
+
+  <div id="preloader">
+    <div class="scan-line"></div>
+    <div class="text-center space-y-3 px-4">
+      <div class="mono text-xs tracking-[0.35em] text-orange-400">FLIR C3-X // STANDAR &lt;30 · 40–50 · 50–60 · &gt;60 · 70°C MAX</div>
+      <div id="bootTemp" class="text-5xl sm:text-7xl font-black tabular-nums tracking-tighter kinetic-grad">000.0 °C</div>
+      <div class="w-52 h-[2px] mx-auto bg-white/10 overflow-hidden rounded-full">
+        <div id="bootBar" class="h-full w-0 bg-gradient-to-r from-sky-400 via-amber-400 to-red-500"></div>
+      </div>
+    </div>
+  </div>
+
+  <header class="fixed top-0 left-0 right-0 z-50 px-3 sm:px-6 pt-3 pointer-events-none">
+    <div class="max-w-7xl mx-auto dock rounded-2xl px-3 py-2 flex items-center justify-between gap-2 pointer-events-auto">
+      <a href="#top" class="flex items-center gap-2.5 shrink-0">
+        <span class="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black text-white" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 0 20px rgba(255,90,31,0.48);">TG</span>
+        <span class="hidden sm:block leading-tight">
+          <span class="block text-xs font-extrabold tracking-widest text-white">THERMALGUARD</span>
+          <span class="block text-[11px] mono text-slate-400">SEASONING OIL 1</span>
+        </span>
+      </a>
+      <nav class="flex items-center gap-1 overflow-x-auto hide-scroll text-xs font-medium text-slate-300">
+        <a href="#story" class="hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/10 whitespace-nowrap">3D Plant</a>
+        <a href="#bento" class="hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/10 whitespace-nowrap">Thermal Lab</a>
+        <a href="#telemetry" class="hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/10 whitespace-nowrap">Telemetry</a>
+        <a href="#schedule" class="hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/10 whitespace-nowrap">History &amp; Jadwal</a>
+        <a href="#analysis" class="hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/10 whitespace-nowrap">Analisis Tindakan</a>
+        <a href="#archive" class="hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/10 whitespace-nowrap">Arsip 2026</a>
+      </nav>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="inline-flex rounded-xl border border-white/10 bg-black/50 p-0.5 text-xs font-bold">
+          <button id="unitC" type="button" class="px-2 py-1 rounded-lg cursor-pointer">°C</button>
+          <button id="unitF" type="button" class="px-2 py-1 rounded-lg cursor-pointer">°F</button>
+        </div>
+        <button id="openUploadBtn" type="button" class="magnetic px-3 py-1.5 rounded-xl text-xs font-bold text-white cursor-pointer" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 0 18px rgba(255,90,31,0.35);">
+          + Uji <span class="hidden sm:inline">Foto</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section id="top" class="relative min-h-screen flex flex-col justify-between overflow-hidden pt-24 pb-8 px-4 sm:px-8" style="background: radial-gradient(ellipse 65% 50% at 72% 40%, rgba(255, 70, 30, 0.20), transparent 65%), radial-gradient(ellipse 50% 45% at 15% 75%, rgba(56, 189, 248, 0.12), transparent 65%), #040509;">
+    <canvas id="heroField" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+    <div id="pmReminderBanner" class="relative z-10 max-w-7xl mx-auto w-full mb-5 rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"></div>
+    <div class="relative z-10 max-w-7xl mx-auto w-full my-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div class="lg:col-span-6 space-y-5">
+        <div class="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/12 bg-white/[0.04] backdrop-blur text-xs mono text-slate-200">
+          <span class="w-2 h-2 rounded-full bg-red-500 ping-red"></span>
+          <span id="dbStatusBadge">READ-ONLY PUBLIK · 2026 MASTER (1.362 FILE)</span>
+        </div>
+        <h1 class="font-black tracking-[-0.04em] leading-[0.95] text-white" style="font-size: clamp(2.4rem, 5.6vw, 5.0rem);">
+          <span class="word-mask"><span style="transition-delay:0.05s;">SEE</span></span>
+          <span class="word-mask"><span style="transition-delay:0.12s;">EVERY</span></span><br />
+          <span class="word-mask"><span class="kinetic-grad" style="transition-delay:0.2s;">HOTSPOT</span></span>
+          <span class="word-mask"><span style="transition-delay:0.28s;">LIVE.</span></span>
+        </h1>
+        <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg">
+          Monitoring suhu panel listrik berbasis <strong class="text-white">3D Digital Twin</strong> untuk Departemen <strong class="text-white">Seasoning Oil 1</strong> — standar suhu terbaru: <strong class="text-emerald-300">&lt;30 °C Normal</strong>, <strong class="text-sky-300">40–50 °C Observation</strong>, <strong class="text-amber-300">50–60 °C Warning</strong>, <strong class="text-orange-400">&gt;60 °C High Risk</strong> &amp; <strong class="text-red-400">70 °C Suhu Max</strong>.
+        </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <a href="#analysis" class="magnetic px-5 py-3 rounded-2xl text-sm font-bold text-white inline-flex items-center gap-2" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 12px 32px rgba(255, 65, 35, 0.38);">Analisis ≥50° / ≥60°C ↓</a>
+          <a href="#schedule" class="magnetic px-5 py-3 rounded-2xl text-sm font-semibold text-slate-200 border border-white/15 bg-white/[0.04] hover:bg-white/[0.09]">History &amp; Jadwal 2 Minggu</a>
+        </div>
+        <div id="heroStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1"></div>
+      </div>
+      <div class="lg:col-span-6 relative">
+        <div class="panel-glass p-3 sm:p-4 border border-white/12 shadow-2xl" style="background: rgba(8,11,20,0.72);">
+          <div class="flex items-center justify-between px-2 pb-2.5 text-xs mono">
+            <span class="text-orange-400 font-bold">● LIVE HOTSPOT MONITOR</span>
+            <span id="heroHotLabel" class="text-slate-300">FLIR2967 (1).jpg · PSO</span>
+          </div>
+          <div class="relative rounded-2xl overflow-hidden bg-[#05070e] border border-white/10">
+            <canvas id="heroMini3D" class="orbit w-full h-[290px] sm:h-[340px] block"></canvas>
+            <div id="heroMiniHud" class="absolute bottom-3 left-3 right-3 dock rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="relative z-10 max-w-7xl mx-auto w-full pt-8 flex flex-wrap items-center justify-between gap-2 text-xs mono text-slate-400 border-t border-white/10">
+      <span>PSO = PRE-PROCESS &amp; KAJIWARA · PAO = PACKING</span>
+      <span>&lt;30 NORMAL · 40–50 OBSERVATION · 50–60 WARNING · &gt;60 HIGH RISK · 70 MAX</span>
+    </div>
+  </section>
+
+  <section id="story" class="scrolly-wrapper" style="background: #050810;">
+    <div class="scrolly-sticky flex flex-col justify-between">
+      <canvas id="plant3DCanvas" class="orbit absolute inset-0 w-full h-full block"></canvas>
+      <div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(4,5,9,0.72) 100%);"></div>
+      <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-8 pt-20 flex flex-wrap items-center justify-between gap-2">
+        <div class="dock rounded-full px-3.5 py-1.5 text-xs mono flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+          <span id="chapterCode" class="text-white font-bold">01 / 04</span>
+          <span class="text-slate-400 hidden sm:inline">· DRAG 360° ATAU SCROLL</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button data-zone="all" class="zone-btn dock rounded-full px-3 py-1.5 text-xs font-medium text-white cursor-pointer hover:bg-white/15">Overview</button>
+          <button data-zone="Pre-Process" class="zone-btn dock rounded-full px-3 py-1.5 text-xs font-medium text-slate-300 cursor-pointer hover:bg-white/15">Pre-Process (PSO)</button>
+          <button data-zone="Main Process (Kajiwara)" class="zone-btn dock rounded-full px-3 py-1.5 text-xs font-medium text-slate-300 cursor-pointer hover:bg-white/15">Kajiwara (PSO)</button>
+          <button data-zone="Packing" class="zone-btn dock rounded-full px-3 py-1.5 text-xs font-medium text-slate-300 cursor-pointer hover:bg-white/15">Packing (PAO)</button>
+        </div>
+      </div>
+      <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-8 pb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="dock rounded-2xl p-5 max-w-md space-y-2 border border-white/15">
+          <div id="storyBadge" class="text-xs mono font-bold tracking-wider text-sky-400">01 // PLANT DIGITAL TWIN</div>
+          <h2 id="storyTitle" class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">1.362 file thermal 2026 dalam satu ruang 3D.</h2>
+          <p id="storyBody" class="text-xs sm:text-sm text-slate-300 leading-relaxed">Seluruh inspeksi tahun 2026 tersortir per bulan — standar suhu: &lt;30°C Normal, 40–50°C Observation, 50–60°C Warning, &gt;60°C High Risk, 70°C Suhu Max.</p>
+        </div>
+        <div class="flex flex-col items-end gap-2">
+          <div id="floatingNodeHud" class="dock rounded-2xl p-3.5 w-full sm:w-72 text-xs space-y-1.5"></div>
+          <div class="dock rounded-full px-3 py-1.5 flex items-center gap-2 text-xs mono">
+            <span class="text-slate-400">FLY-THROUGH</span>
+            <span class="w-24 h-1.5 rounded-full bg-white/10 overflow-hidden block"><span id="storyProgBar" class="block h-full w-0 bg-gradient-to-r from-sky-400 via-amber-400 to-red-500"></span></span>
+            <span id="storyPct" class="text-white tabular-nums w-8 text-right">0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="py-4 border-y border-white/10 bg-[#060911] overflow-hidden select-none">
+    <div class="marq-track text-xl sm:text-3xl font-black tracking-tighter text-white/15 flex items-center gap-10 px-6">
+      <span>&lt;30°C NORMAL</span><span class="text-emerald-400/70">✦</span>
+      <span>40–50°C OBSERVATION</span><span class="text-sky-400/70">✦</span>
+      <span>50–60°C WARNING</span><span class="text-amber-400/70">✦</span>
+      <span>&gt;60°C HIGH RISK</span><span class="text-orange-500/70">✦</span>
+      <span>70°C SUHU MAX</span><span class="text-red-500/70">✦</span>
+      <span>PM PER 2 MINGGU</span><span class="text-sky-400/70">✦</span>
+      <span>&lt;30°C NORMAL</span><span class="text-emerald-400/70">✦</span>
+      <span>40–50°C OBSERVATION</span><span class="text-sky-400/70">✦</span>
+      <span>50–60°C WARNING</span><span class="text-amber-400/70">✦</span>
+      <span>&gt;60°C HIGH RISK</span><span class="text-orange-500/70">✦</span>
+      <span>70°C SUHU MAX</span><span class="text-red-500/70">✦</span>
+    </div>
+  </div>
+
+  <section id="bento" class="max-w-7xl mx-auto px-4 sm:px-8 py-16 space-y-8">
+    <div class="sr flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div class="space-y-1.5">
+        <p class="text-xs mono tracking-[0.28em] text-orange-400">02 // THERMAL INTELLIGENCE LAB</p>
+        <h2 class="text-3xl sm:text-5xl font-black tracking-[-0.03em] text-white">Visualisasi Suhu <span class="kinetic-grad">Real-Time.</span></h2>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-sm">Putar peta topografi suhu 3D, pantau ekstraksi metadata R-JPEG, dan uji koreksi kalibrasi emissivity FLIR C3-X.</p>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="sr lg:col-span-7 panel-glass flex flex-col min-h-[420px]">
+        <div class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/8">
+          <div>
+            <div class="text-xs mono text-orange-400">VOLUMETRIC 3D MESH</div>
+            <h3 class="text-base font-bold text-white">Topografi Panas Komponen</h3>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs">
+            <select id="paletteSelect" class="bg-black/60 border border-white/15 rounded-lg px-2.5 py-1 text-white">
+              <option value="iron">Ironbow</option><option value="plasma">Plasma</option><option value="rainbow">Rainbow</option><option value="arctic">Arctic</option>
+            </select>
+            <select id="renderModeSelect" class="bg-black/60 border border-white/15 rounded-lg px-2.5 py-1 text-white">
+              <option value="solid">Solid 3D</option><option value="hybrid">Solid + Wire</option><option value="wire">Wireframe</option>
+            </select>
+          </div>
+        </div>
+        <div class="relative flex-1 bg-[#050810]">
+          <canvas id="surface3DCanvas" class="orbit w-full h-[300px] sm:h-[330px] block"></canvas>
+          <div id="surfaceTag" class="absolute top-3 left-3 dock rounded-xl px-3 py-1.5 text-xs font-bold flex items-center gap-2"></div>
+          <div class="absolute bottom-3 right-3 dock rounded-xl px-2.5 py-1 text-xs mono flex items-center gap-2">
+            <span id="legMin">30°</span><span id="legBar" class="w-16 h-2 rounded-full block"></span><span id="legMax">160°</span>
+          </div>
+        </div>
+        <div id="surfaceStrip" class="p-2.5 border-t border-white/8 flex items-center gap-1.5 overflow-x-auto hide-scroll bg-black/30"></div>
+      </div>
+      <div class="sr lg:col-span-5 panel-glass p-5 flex flex-col justify-between gap-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs mono text-sky-400">AUTOMATED PARSER</div>
+            <h3 class="text-base font-bold text-white">FLIR R-JPEG Decoder</h3>
+          </div>
+          <button id="replayTermBtn" type="button" class="text-xs mono px-2.5 py-1 rounded-lg border border-white/15 hover:bg-white/10 text-slate-300 cursor-pointer">↻ Replay</button>
+        </div>
+        <div id="terminalLog" class="mono text-xs bg-black/65 border border-white/10 rounded-xl p-3.5 h-64 overflow-y-auto space-y-1.5 leading-relaxed text-slate-300"></div>
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Standar: <code class="text-amber-300">&lt;30 · 40–50 · 50–60 · &gt;60 · 70 MAX</code></span>
+          <span class="text-emerald-400 font-semibold">● SHA-256 Dedupe</span>
+        </div>
+      </div>
+      <div class="sr lg:col-span-6 panel-glass p-5 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs mono text-rose-400">LIVE THERMAL SIGNAL</div>
+            <h3 class="text-base font-bold text-white">Fluktuasi Beban Heater Kajiwara</h3>
+          </div>
+          <span class="text-xs mono text-red-400 tabular-nums">SUHU MAX 70.0 °C</span>
+        </div>
+        <canvas id="waveCanvas" class="w-full h-36 rounded-xl border border-white/10 bg-black/50 block"></canvas>
+      </div>
+      <div class="sr lg:col-span-6 panel-glass p-5 flex flex-col justify-between gap-3">
+        <div>
+          <div class="text-xs mono text-amber-400">KALIBRASI EMISSIVITY</div>
+          <h3 class="text-base font-bold text-white">Koreksi Pembacaan: 1.00 vs 0.88</h3>
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-xl border border-white/10 bg-white/[0.03]">
+            <div class="text-slate-400">Setting Kamera</div>
+            <div id="calEmissVal" class="text-2xl font-black tabular-nums text-amber-400">1.00</div>
+          </div>
+          <div class="p-3 rounded-xl border border-white/10 bg-white/[0.03]">
+            <div class="text-slate-400">Estimasi Suhu Aktual</div>
+            <div id="calTempVal" class="text-2xl font-black tabular-nums text-white">78.2 °C</div>
+          </div>
+        </div>
+        <input id="emissSlider" type="range" min="0.75" max="1.00" step="0.01" value="1.00" class="w-full accent-orange-500 cursor-pointer" />
+        <div id="calAdvice" class="text-xs text-amber-300">Default 1.00 → pembacaan terminal logam dapat meleset!</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="telemetry" class="max-w-7xl mx-auto px-4 sm:px-8 py-12 space-y-6">
+    <div class="sr flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <div class="space-y-1.5">
+        <p class="text-xs mono tracking-[0.28em] text-sky-400">03 // LIVE TELEMETRY DECK</p>
+        <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">Tren Suhu &amp; Prioritas Risiko</h2>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="areaFilter" class="text-xs bg-[#0d1220] border border-white/15 rounded-xl px-3 py-2 text-white">
+          <option value="all">Semua Area (PSO &amp; PAO)</option>
+          <option value="Pre-Process">Pre-Process (PSO)</option>
+          <option value="Main Process (Kajiwara)">Main Process Kajiwara (PSO)</option>
+          <option value="Packing">Packing (PAO)</option>
+        </select>
+        <select id="statusFilter" class="text-xs bg-[#0d1220] border border-white/15 rounded-xl px-3 py-2 text-white">
+          <option value="all">Semua Status</option>
+          <option value="MAX_CRITICAL">Suhu Max (≥70°C)</option>
+          <option value="HIGH_RISK">High Risk (60–70°C)</option>
+          <option value="WARNING">Warning (50–60°C)</option>
+          <option value="OBSERVATION">Observation (40–50°C)</option>
+          <option value="NORMAL">Normal (&lt;30°C / &lt;40°C)</option>
+        </select>
+        <input id="searchInput" type="search" placeholder="Cari panel / file FLIR..." class="text-xs bg-[#0d1220] border border-white/15 rounded-xl px-3 py-2 text-white placeholder-slate-500 w-44 sm:w-52 focus:outline-none focus:border-orange-500" />
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="sr lg:col-span-8 panel-glass p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-white">Grafik Tren 6 Bulan (Jul – Des 2026)</h3>
+            <p id="trendSub" class="text-xs text-slate-400"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+            <span class="flex items-center gap-1"><span class="w-3 border-t border-dashed border-sky-400 block"></span>Obs 40°</span>
+            <span class="flex items-center gap-1"><span class="w-3 border-t border-dashed border-amber-400 block"></span>Warn 50°</span>
+            <span class="flex items-center gap-1"><span class="w-3 border-t border-dashed border-orange-500 block"></span>High &gt;60°</span>
+            <span class="flex items-center gap-1"><span class="w-3 border-t border-dashed border-red-500 block"></span>Max 70°</span>
+          </div>
+        </div>
+        <div id="trendBox" class="w-full overflow-x-auto"></div>
+      </div>
+      <div class="sr lg:col-span-4 panel-glass p-5 space-y-4">
+        <div class="flex items-center justify-between pb-3 border-b border-white/10">
+          <div>
+            <div class="text-xs mono text-amber-400">DISTRIBUSI STATUS</div>
+            <div id="distTitle" class="text-xl font-black text-white tabular-nums">&lt;30 · 40 · 50 · 60 · 70°C</div>
+            <div class="text-xs text-slate-400">Standar suhu baru (5 tingkat)</div>
+          </div>
+          <div id="distBadges" class="text-right text-[11px] mono space-y-0.5"></div>
+        </div>
+        <div id="deltaList" class="space-y-2.5"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="schedule" class="max-w-7xl mx-auto px-4 sm:px-8 py-12 space-y-6">
+    <div class="sr flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div class="space-y-1.5">
+        <p class="text-xs mono tracking-[0.28em] text-emerald-400">04 // HISTORY LOG &amp; KALENDER PM (PER 2 MINGGU)</p>
+        <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">Foto Terakhir &amp; Pengingat Inspeksi</h2>
+        <p class="text-xs text-slate-400">Menampilkan foto aktual terakhir dari FLIR Ignite Library dan menjadwalkan pengecekan otomatis setiap <strong>14 hari sekali</strong>.</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <button id="calPrevBtn" type="button" class="dock rounded-xl px-3 py-1.5 hover:bg-white/10 cursor-pointer">← Des 2026</button>
+        <button id="calNextBtn" type="button" class="dock rounded-xl px-3 py-1.5 hover:bg-white/10 cursor-pointer">Jan 2027 →</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="sr lg:col-span-5 panel-glass p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 id="calMonthTitle" class="text-base font-bold text-white">Desember 2026</h3>
+          <span class="text-xs mono px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300">Interval: 14 Hari</span>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center text-[11px] mono text-slate-400">
+          <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5 text-xs"></div>
+        <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-white/10 text-xs text-slate-300">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>Cek Aktual</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>Jadwal PM (+14 hr)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-red-500"></span>Lewat Jadwal</span>
+        </div>
+      </div>
+      <div class="sr lg:col-span-7 panel-glass overflow-x-auto flex flex-col">
+        <div class="p-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-white">History Log — Foto Terakhir Terdeteksi</h3>
+            <p class="text-xs text-slate-400">Foto terbaru menjadi acuan perhitungan tanggal PM 2 minggu berikutnya.</p>
+          </div>
+          <span id="nextDueBadge" class="text-xs mono font-bold px-2.5 py-1 rounded-full"></span>
+        </div>
+        <table class="w-full text-xs text-left border-collapse min-w-[540px]">
+          <thead>
+            <tr class="border-b border-white/10 text-slate-400 mono">
+              <th class="p-3">WAKTU AMBIL</th>
+              <th class="p-3">FILE AKTUAL</th>
+              <th class="p-3">LOKASI / NOTES</th>
+              <th class="p-3 text-right">MAX</th>
+              <th class="p-3">STATUS</th>
+            </tr>
+          </thead>
+          <tbody id="historyLogBody" class="divide-y divide-white/6"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sr panel-glass p-5 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-white/10">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs mono font-bold tracking-wider text-sky-400">AUTO-NOTIFICATION TRIGGER</span>
+            <span class="text-[11px] mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">TELEGRAM BOT · 08:00 WIB</span>
+          </div>
+          <h3 class="text-base font-bold text-white">Notifikasi Warning/High Risk, Overdue &amp; Upcoming (Telegram / WhatsApp)</h3>
+          <p class="text-xs text-slate-400">Trigger ganda: otomatis harian 08:00 WIB lewat <strong>Vercel Schedules</strong> (<code class="text-slate-200">api/pm-notify.js</code>) &amp; real-time saat sync foto baru (<code class="text-slate-200">sync_to_supabase.py --notify</code>) untuk temuan <strong>Warning (50–60°C)</strong>, <strong>High Risk (60–70°C / ≥70°C Max)</strong>, <strong>Overdue</strong>, dan <strong>Upcoming (H-3)</strong>.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+          <button id="previewNotifyBtn" type="button" class="px-3.5 py-2 rounded-xl font-bold text-white cursor-pointer" style="background: linear-gradient(135deg, #0ea5e9, #2563eb);">Preview Pesan Telegram</button>
+          <a id="waShareBtn" href="#" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl font-semibold text-emerald-300 border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20">Kirim via WhatsApp ↗</a>
+          <button id="downloadIcsBtn" type="button" class="dock rounded-xl px-3.5 py-2 font-semibold text-slate-200 hover:bg-white/10 cursor-pointer">Unduh Kalender .ics</button>
+        </div>
+      </div>
+      <div id="notifySummaryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
+      <details class="rounded-xl border border-white/10 bg-black/40 p-3.5 text-xs text-slate-300">
+        <summary class="cursor-pointer font-semibold text-sky-300 hover:text-sky-200">Panduan Aktivasi Bot Telegram (Gratis, ~2 Menit)</summary>
+        <ol class="mt-2.5 space-y-1.5 list-decimal list-inside text-slate-300 leading-relaxed">
+          <li>Buka Telegram → cari <strong>@BotFather</strong> → kirim <code class="text-amber-300">/newbot</code> → ikuti nama bot sampai mendapat <strong>TELEGRAM_BOT_TOKEN</strong>.</li>
+          <li>Kirim pesan <code class="text-amber-300">/start</code> ke bot (atau masukkan bot ke grup teknisi), lalu buka <code class="text-slate-200">https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code> untuk menyalin angka <code class="text-amber-300">chat.id</code> sebagai <strong>TELEGRAM_CHAT_ID</strong>.</li>
+          <li>Di <strong>Vercel Dashboard → thermalguard-seasoning1 → Settings → Environment Variables</strong>, tambahkan <code class="text-amber-300">TELEGRAM_BOT_TOKEN</code> dan <code class="text-amber-300">TELEGRAM_CHAT_ID</code> (Environment: Production).</li>
+          <li>Trigger otomatis (<code class="text-slate-200">api/pm-notify.js</code>) akan berjalan harian pukul <strong>08:00 WIB</strong> lewat <strong>Vercel Schedules</strong> (dapat diuji manual lewat tab <em>Schedules → Run Schedule</em>).</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <section id="analysis" class="max-w-7xl mx-auto px-4 sm:px-8 py-12 space-y-6">
+    <div class="sr flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div class="space-y-1.5">
+        <p class="text-xs mono tracking-[0.28em] text-red-400">05 // ANALISIS TINDAKAN LANJUT PER FOTO</p>
+        <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">Tindak Lanjut Foto ≥40 °C s/d 70 °C Max</h2>
+        <p class="text-xs text-slate-400">Daftar analisis per foto berdasarkan standar baru: <strong>Observation (40–50 °C)</strong>, <strong>Warning (50–60 °C)</strong>, <strong>High Risk (&gt;60 °C)</strong>, dan <strong>Suhu Max (≥70 °C)</strong>.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs" id="analysisFilterBtns">
+        <button data-af="all" class="af-btn px-3 py-1.5 rounded-xl bg-orange-500 text-white font-semibold cursor-pointer">Semua (≥40°C)</button>
+        <button data-af="MAX_CRITICAL" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Suhu Max (≥70°C)</button>
+        <button data-af="HIGH_RISK" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">High Risk (60–70°C)</button>
+        <button data-af="WARNING" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Warning (50–60°C)</button>
+        <button data-af="OBSERVATION" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Observation (40–50°C)</button>
+      </div>
+    </div>
+    <div id="analysisGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+  </section>
+
+  <section id="archive" class="max-w-7xl mx-auto px-4 sm:px-8 pt-10 pb-20 space-y-6">
+    <div class="sr flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div class="space-y-1.5">
+        <p class="text-xs mono tracking-[0.28em] text-purple-400">06 // MASTER DATA REGISTRY 2026</p>
+        <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">9 Folder Bulanan FLIR (1.362 File)</h2>
+        <p class="text-xs text-slate-400">Tersusun kronologis per bulan di Google Drive · Mode Read-Only Publik terhubung ke Supabase.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <a href="https://drive.google.com/drive/folders/16Kr3XYGKliU6HxLlI6kQVFxAus9I6MyK" target="_blank" rel="noopener" class="dock rounded-xl px-3.5 py-2 font-semibold text-white hover:bg-white/10">Folder Drive 2026 ↗</a>
+        <a href="https://docs.google.com/spreadsheets/d/1yLCgMVSz_XY2IsuEZGINxSjevcCQEDKti8W8wnoLwL0/edit" target="_blank" rel="noopener" class="dock rounded-xl px-3.5 py-2 font-semibold text-emerald-300 hover:bg-white/10">Master Sheet ↗</a>
+      </div>
+    </div>
+    <div class="sr panel-glass overflow-x-auto">
+      <table class="w-full text-xs text-left border-collapse min-w-[680px]">
+        <thead>
+          <tr class="border-b border-white/10 text-slate-400 mono">
+            <th class="p-3.5">BULAN</th><th class="p-3.5">FOLDER ASAL FLIR</th><th class="p-3.5">FOLDER MASTER DRIVE</th><th class="p-3.5">AREA</th><th class="p-3.5 text-right">FILE</th><th class="p-3.5">STATUS</th><th class="p-3.5 text-right">LINK</th>
+          </tr>
+        </thead>
+        <tbody id="archiveTableBody" class="divide-y divide-white/6"></tbody>
+      </table>
+    </div>
+    <footer class="pt-6 border-t border-white/10 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <span>THERMALGUARD // Seasoning Oil 1 · &lt;30 Normal · 40–50 Obs · 50–60 Warn · &gt;60 High Risk · 70 Max</span>
+      <span>Read-Only Publik · Identik di Localhost &amp; Vercel</span>
+    </footer>
+  </section>
+
+  <div id="uploadModal" class="hidden fixed inset-0 z-[95] flex items-center justify-center p-4" style="background: rgba(4,6,12,0.82); backdrop-filter: blur(10px);">
+    <div class="dock rounded-2xl max-w-md w-full p-5 space-y-3 border border-white/15">
+      <div class="flex items-center justify-between pb-2 border-b border-white/10">
+        <h3 class="text-sm font-bold text-white">Simulasi Uji Data Suhu (Read-Only)</h3>
+        <button id="closeUploadBtn" type="button" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs text-slate-400">Hanya mensimulasikan tampilan lokal di browser Anda (tidak mengubah database utama).</p>
+      <form id="uploadForm" class="space-y-2.5 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="space-y-1"><span class="text-slate-400">Nama File</span><input id="fFile" type="text" value="FLIR3130.jpg" required class="w-full bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" /></label>
+          <label class="space-y-1"><span class="text-slate-400">Area</span>
+            <select id="fArea" class="w-full bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-white">
+              <option>Pre-Process</option><option selected>Main Process (Kajiwara)</option><option>Packing</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="space-y-1"><span class="text-slate-400">Panel / Mesin</span><input id="fPanel" type="text" value="Panel Kajiwara Kettle 3" required class="w-full bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" /></label>
+          <label class="space-y-1"><span class="text-slate-400">Suhu Max (°C)</span><input id="fMax" type="number" step="0.1" value="62.5" required class="w-full bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-white tabular-nums" /></label>
+        </div>
+        <div id="calcBox" class="p-2.5 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between"></div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancelUploadBtn" class="px-3 py-1.5 rounded-xl border border-white/15 text-slate-300 cursor-pointer">Batal</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-xl font-bold text-white cursor-pointer" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c);">Lihat Simulasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="notifyModal" class="hidden fixed inset-0 z-[95] flex items-center justify-center p-4" style="background: rgba(4,6,12,0.82); backdrop-filter: blur(10px);">
+    <div class="dock rounded-2xl max-w-lg w-full p-5 space-y-3 border border-white/15">
+      <div class="flex items-center justify-between pb-2 border-b border-white/10">
+        <div>
+          <h3 class="text-sm font-bold text-white">Preview Pesan Notifikasi Telegram</h3>
+          <p class="text-[11px] text-slate-400">Format pesan otomatis harian pukul 08:00 WIB dari Vercel Schedules</p>
+        </div>
+        <button id="closeNotifyBtn" type="button" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+      <pre id="notifyPreviewText" class="mono text-[11px] whitespace-pre-wrap bg-black/65 border border-white/10 rounded-xl p-3.5 text-slate-200 max-h-80 overflow-y-auto leading-relaxed"></pre>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+        <span id="copyStatus" class="text-emerald-400"></span>
+        <div class="flex items-center gap-2">
+          <button id="copyNotifyBtn" type="button" class="px-3.5 py-1.5 rounded-xl font-semibold border border-white/15 text-slate-200 hover:bg-white/10 cursor-pointer">Salin Pesan</button>
+          <a id="modalWaBtn" href="#" target="_blank" rel="noopener" class="px-3.5 py-1.5 rounded-xl font-bold text-white" style="background: linear-gradient(135deg, #10b981, #059669);">Kirim WhatsApp ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
