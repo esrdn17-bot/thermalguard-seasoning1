@@ -57,9 +57,9 @@ function classifyTemp(maxTempC, isSaturated = false) {
 }
 
 function statusLabel(cls, isSaturated = false) {
-  if (cls === 'HIGH_RISK_MAX') return isSaturated ? 'SUHU MAX (SAT)' : 'HIGH RISK / MAX ≥70°C';
-  if (cls === 'HIGH_RISK') return 'HIGH RISK 60–70°C';
-  if (cls === 'WARNING') return 'WARNING 50–60°C';
+  if (cls === 'HIGH_RISK_MAX') return isSaturated ? 'SUHU MAX (SAT)' : 'SUHU MAX >=70C';
+  if (cls === 'HIGH_RISK') return 'HIGH RISK 60-70C';
+  if (cls === 'WARNING') return 'WARNING 50-60C';
   return cls;
 }
 
@@ -77,54 +77,52 @@ async function fetchSupabase(path) {
   return res.json();
 }
 
-function buildTelegramMessage(alerts, overdue, upcoming, latestCapture, todayIso) {
+// Format bersih bebas-emoji agar terbaca rapi di semua versi WhatsApp Web / HP
+function buildWhatsAppMessage(alerts, overdue, upcoming, latestCapture, todayIso) {
   const lines = [
-    '<b>🔔 ALERT THERMALGUARD — SEASONING OIL 1</b>',
-    `Laporan Otomatis Harian · ${formatDateId(todayIso)} (08:00 WIB)`,
+    '*ALERT THERMALGUARD - SEASONING OIL 1*',
+    `Laporan Otomatis Sen-Sab | ${formatDateId(todayIso)} (08:30 WIB)`,
     ''
   ];
 
-  // 1. Hasil foto WARNING & HIGH RISK (50–60°C, 60–70°C, >=70°C MAX)
   if (alerts.length > 0) {
-    lines.push(`<b>⚠️ TEMUAN FOTO WARNING &amp; HIGH RISK (${alerts.length})</b>`);
+    lines.push(`*[TEMUAN] WARNING & HIGH RISK (${alerts.length})*`);
     for (const item of alerts.slice(0, 8)) {
-      const icon = item.cls === 'WARNING' ? '🟠' : '🔴';
-      const tempVal = `${item.is_saturated ? '>' : ''}${Number(item.max_temp_c).toFixed(1)} °C`;
+      const tag = item.cls === 'WARNING' ? '[WARN]' : (item.cls === 'HIGH_RISK_MAX' ? '[SUHU MAX]' : '[HIGH RISK]');
+      const tempVal = `${item.is_saturated ? '>' : ''}${Number(item.max_temp_c).toFixed(1)} C`;
       const panel = item.panel_name || item.raw_flir_notes || item.file_name;
       lines.push(
-        `${icon} <b>${escapeHtml(panel)}</b> — <b>${escapeHtml(tempVal)}</b>\n` +
-          `  Status: ${escapeHtml(statusLabel(item.cls, item.is_saturated))}\n` +
-          `  File: <code>${escapeHtml(item.file_name)}</code> · ${escapeHtml(item.area_name || item.area_group || '-')}`
+        `- ${tag} *${panel}* : *${tempVal}*\n` +
+          `  Status: ${statusLabel(item.cls, item.is_saturated)}\n` +
+          `  File: ${item.file_name} | ${item.area_name || item.area_group || '-'}`
       );
     }
     if (alerts.length > 8) {
-      lines.push(`  <i>...dan ${alerts.length - 8} temuan lainnya di dashboard.</i>`);
+      lines.push(`  ...dan ${alerts.length - 8} temuan lainnya di dashboard.`);
     }
     lines.push('');
   }
 
-  // 2. Jadwal PM yang terlewat (OVERDUE)
   if (overdue.length > 0) {
-    lines.push(`<b>🔴 JADWAL PM TERLEWAT / OVERDUE (${overdue.length})</b>`);
+    lines.push(`*[OVERDUE] JADWAL PM TERLEWAT (${overdue.length})*`);
     for (const item of overdue) {
       lines.push(
-        `• <b>${escapeHtml(item.title)}</b>\n` +
-          `  Terlambat <b>${item.diffDays} hari</b> (due ${formatDateId(item.next_due_date)})\n` +
-          `  Area: ${escapeHtml(item.area_group)} · PIC: ${escapeHtml(item.pic_role || '-')}`
+        `- *${item.title}*\n` +
+          `  Terlambat ${item.diffDays} hari (due ${formatDateId(item.next_due_date)})\n` +
+          `  Area: ${item.area_group} | PIC: ${item.pic_role || '-'}`
       );
     }
     lines.push('');
   }
 
-  // 3. Jadwal PM yang akan datang (UPCOMING H-3 s/d H-0)
   if (upcoming.length > 0) {
-    lines.push(`<b>🟡 JADWAL AKAN DATANG / UPCOMING (${upcoming.length})</b>`);
+    lines.push(`*[UPCOMING] JADWAL AKAN DATANG (${upcoming.length})*`);
     for (const item of upcoming) {
       const countdown = item.diffDays === 0 ? 'Hari ini (H-0)' : `H-${Math.abs(item.diffDays)}`;
       lines.push(
-        `• <b>${escapeHtml(item.title)}</b>\n` +
-          `  <b>${countdown}</b> (due ${formatDateId(item.next_due_date)})\n` +
-          `  Area: ${escapeHtml(item.area_group)} · PIC: ${escapeHtml(item.pic_role || '-')}`
+        `- *${item.title}*\n` +
+          `  ${countdown} (due ${formatDateId(item.next_due_date)})\n` +
+          `  Area: ${item.area_group} | PIC: ${item.pic_role || '-'}`
       );
     }
     lines.push('');
@@ -134,21 +132,44 @@ function buildTelegramMessage(alerts, overdue, upcoming, latestCapture, todayIso
     const capDate = latestCapture.captured_at ? latestCapture.captured_at.slice(0, 10) : null;
     const tempVal =
       latestCapture.max_temp_c !== null && latestCapture.max_temp_c !== undefined
-        ? `${latestCapture.is_saturated ? '>' : ''}${Number(latestCapture.max_temp_c).toFixed(1)} °C`
+        ? `${latestCapture.is_saturated ? '>' : ''}${Number(latestCapture.max_temp_c).toFixed(1)} C`
         : '-';
     lines.push(
-      '<b>📸 Foto Aktual Terakhir:</b>\n' +
-        `${escapeHtml(latestCapture.file_name)} (${escapeHtml(latestCapture.panel_name || '-')})\n` +
-        `Tanggal: ${formatDateId(capDate)} · Suhu Max: <b>${escapeHtml(tempVal)}</b>`,
+      `*[FOTO] Aktual Terakhir:*\n` +
+        `${latestCapture.file_name} (${latestCapture.panel_name || '-'})\n` +
+        `Tanggal: ${formatDateId(capDate)} | Suhu Max: *${tempVal}*`,
       ''
     );
   }
 
-  lines.push(`<a href="${escapeHtml(DASHBOARD_URL)}">Buka History Log &amp; Kalender PM →</a>`);
+  lines.push(`Buka Kalender & History Log PM:\n${DASHBOARD_URL}`);
   return lines.join('\n');
 }
 
-async function sendTelegramMessage(token, chatId, htmlText) {
+async function sendFonnteWhatsApp(token, target, message) {
+  const body = new URLSearchParams({
+    target,
+    message,
+    countryCode: '62',
+    delay: '2'
+  });
+  const res = await fetch('https://api.fonnte.com/send', {
+    method: 'POST',
+    headers: {
+      Authorization: token,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: body.toString()
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.status === false) {
+    throw new Error(`Fonnte send failed (${res.status}): ${JSON.stringify(payload)}`);
+  }
+  return payload;
+}
+
+async function sendTelegramOptional(token, chatId, plainText) {
+  const htmlText = escapeHtml(plainText).replace(/\*(.+?)\*/g, '<b>$1</b>');
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -194,34 +215,40 @@ export const POST = handleSchedule(async (metadata) => {
     if (!row.next_due_date) continue;
     const diffDays = diffDaysFromToday(row.next_due_date, todayIso);
     const leadDays = Math.max(3, Number(row.reminder_lead_days) || 3);
-    if (diffDays > 0) {
-      overdue.push({ ...row, diffDays });
-    } else if (diffDays >= -leadDays) {
-      upcoming.push({ ...row, diffDays });
-    }
+    if (diffDays > 0) overdue.push({ ...row, diffDays });
+    else if (diffDays >= -leadDays) upcoming.push({ ...row, diffDays });
   }
 
   if (alerts.length === 0 && overdue.length === 0 && upcoming.length === 0) {
-    console.log(`[pm-notify] Normal state (${todayIso}). No Warning/High Risk, Overdue, or Upcoming alerts.`);
+    console.log(`[pm-notify] Normal state (${todayIso}). No alerts to send.`);
     return;
   }
 
   const latestCapture = Array.isArray(latestRows) ? latestRows[0] || null : null;
-  const message = buildTelegramMessage(alerts, overdue, upcoming, latestCapture, todayIso);
+  const message = buildWhatsAppMessage(alerts, overdue, upcoming, latestCapture, todayIso);
 
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const fonnteToken = process.env.FONNTE_TOKEN;
+  const fonnteTarget = process.env.FONNTE_TARGET;
+  const tgToken = process.env.TELEGRAM_BOT_TOKEN;
+  const tgChatId = process.env.TELEGRAM_CHAT_ID;
 
-  if (!token || !chatId) {
-    console.log(
-      '[pm-notify] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diset di Vercel Environment Variables.'
-    );
-    console.log(`[pm-notify] Preview pesan:\n${message}`);
-    return;
+  let sentCount = 0;
+
+  if (fonnteToken && fonnteTarget) {
+    const result = await sendFonnteWhatsApp(fonnteToken, fonnteTarget, message);
+    console.log(`[pm-notify] Fonnte WhatsApp sent:`, JSON.stringify(result));
+    sentCount += 1;
+  } else {
+    console.log('[pm-notify] FONNTE_TOKEN / FONNTE_TARGET belum diset di Vercel Environment Variables.');
   }
 
-  await sendTelegramMessage(token, chatId, message);
-  console.log(
-    `[pm-notify] Sent Telegram alert (findings=${alerts.length}, overdue=${overdue.length}, upcoming=${upcoming.length}).`
-  );
+  if (tgToken && tgChatId) {
+    await sendTelegramOptional(tgToken, tgChatId, message);
+    console.log('[pm-notify] Optional Telegram alert sent.');
+    sentCount += 1;
+  }
+
+  if (sentCount === 0) {
+    console.log(`[pm-notify] Preview pesan (belum ada channel aktif):\n${message}`);
+  }
 });

@@ -418,41 +418,41 @@ function buildPlainNotificationMessage(pm) {
     .sort((a, b) => rank(b.st) - rank(a.st) || b.maxTempC - a.maxTempC);
 
   const lines = [
-    '🔔 ALERT THERMALGUARD — SEASONING OIL 1',
-    `Laporan Otomatis Harian · ${fmtDateId(pm.todayIso)} (08:00 WIB)`,
+    '*ALERT THERMALGUARD - SEASONING OIL 1*',
+    `Laporan Otomatis Sen-Sab | ${fmtDateId(pm.todayIso)} (08:30 WIB)`,
     ''
   ];
   if (alertFindings.length > 0) {
-    lines.push(`⚠️ TEMUAN FOTO WARNING & HIGH RISK (${alertFindings.length})`);
+    lines.push(`*[TEMUAN] WARNING & HIGH RISK (${alertFindings.length})*`);
     alertFindings.slice(0, 6).forEach(r => {
-      const icon = r.st === 'WARNING' ? '🟠' : '🔴';
-      lines.push(`${icon} ${r.panelName} — ${fmtT(r.maxTempC, r.saturated)}\n  Status: ${meta(r.st, r.saturated).label} · File: ${r.file} (${r.area})`);
+      const tag = r.st === 'WARNING' ? '[WARN]' : (r.st === 'MAX_CRITICAL' ? '[SUHU MAX]' : '[HIGH RISK]');
+      lines.push(`- ${tag} *${r.panelName}* : ${fmtT(r.maxTempC, r.saturated)}\n  Status: ${meta(r.st, r.saturated).label} | File: ${r.file} (${r.area})`);
     });
     if (alertFindings.length > 6) lines.push(`  ...dan ${alertFindings.length - 6} temuan lainnya di dashboard.`);
     lines.push('');
   }
   if (pm.overdueList.length > 0) {
-    lines.push(`🔴 JADWAL PM TERLEWAT / OVERDUE (${pm.overdueList.length})`);
+    lines.push(`*[OVERDUE] JADWAL PM TERLEWAT (${pm.overdueList.length})*`);
     pm.overdueList.forEach(item => {
-      lines.push(`• ${item.title}\n  Terlambat ${item.diffDays} hari (due ${fmtDateId(item.next_due_date)})\n  Area: ${item.area_group} · PIC: ${item.pic_role || '-'}`);
+      lines.push(`- *${item.title}*\n  Terlambat ${item.diffDays} hari (due ${fmtDateId(item.next_due_date)})\n  Area: ${item.area_group} | PIC: ${item.pic_role || '-'}`);
     });
     lines.push('');
   }
   if (pm.upcomingList.length > 0) {
-    lines.push(`🟡 JADWAL AKAN DATANG / UPCOMING (${pm.upcomingList.length})`);
+    lines.push(`*[UPCOMING] JADWAL AKAN DATANG (${pm.upcomingList.length})*`);
     pm.upcomingList.forEach(item => {
       const cd = item.diffDays === 0 ? 'Hari ini (H-0)' : `H-${Math.abs(item.diffDays)}`;
-      lines.push(`• ${item.title}\n  ${cd} (due ${fmtDateId(item.next_due_date)})\n  Area: ${item.area_group} · PIC: ${item.pic_role || '-'}`);
+      lines.push(`- *${item.title}*\n  ${cd} (due ${fmtDateId(item.next_due_date)})\n  Area: ${item.area_group} | PIC: ${item.pic_role || '-'}`);
     });
     lines.push('');
   }
   if (alertFindings.length === 0 && pm.overdueList.length === 0 && pm.upcomingList.length === 0) {
-    lines.push('🟢 Semua temuan suhu dan jadwal PM thermal camera saat ini aman.');
+    lines.push('[AMAN] Semua temuan suhu dan jadwal PM thermal camera saat ini aman.');
     lines.push('');
   }
-  lines.push(`📸 Foto Aktual Terakhir:\n${pm.latestFile} (${pm.latestPanel})\nTanggal: ${fmtDateId(pm.latestStr)} · Suhu Max: ${pm.latestTemp}`);
-  if (pm.upcomingSlots[0]) lines.push(`📅 Siklus +14 hr berikutnya: ${fmtDateId(pm.upcomingSlots[0])}`);
-  lines.push('', `Buka Kalender & History Log PM: ${DASHBOARD_URL}`);
+  lines.push(`*[FOTO] Aktual Terakhir:*\n${pm.latestFile} (${pm.latestPanel})\nTanggal: ${fmtDateId(pm.latestStr)} | Suhu Max: ${pm.latestTemp}`);
+  if (pm.upcomingSlots[0]) lines.push(`[SIKLUS] +14 hr berikutnya: ${fmtDateId(pm.upcomingSlots[0])}`);
+  lines.push('', `Buka Kalender & History Log PM:\n${DASHBOARD_URL}`);
   return lines.join('\n');
 }
 
