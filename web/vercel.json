@@ -21,7 +21,7 @@
   },
   "schedules": {
     "pm-thermal-daily-reminder": {
-      "schedule": "30 8 * * 1-6",
+      "schedule": "0 9 * * 1-6",
       "timezone": "Asia/Jakarta",
       "function": "api/pm-notify"
     }

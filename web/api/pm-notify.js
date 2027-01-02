@@ -81,7 +81,7 @@ async function fetchSupabase(path) {
 function buildWhatsAppMessage(alerts, overdue, upcoming, latestCapture, todayIso) {
   const lines = [
     '*ALERT THERMALGUARD - SEASONING OIL 1*',
-    `Laporan Otomatis Sen-Sab | ${formatDateId(todayIso)} (08:30 WIB)`,
+    `Laporan Otomatis Sen-Sab | ${formatDateId(todayIso)} (09:00 WIB)`,
     ''
   ];
 
@@ -163,7 +163,16 @@ async function sendFonnteWhatsApp(token, target, message) {
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok || payload.status === false) {
-    throw new Error(`Fonnte send failed (${res.status}): ${JSON.stringify(payload)}`);
+    const reason = String(payload.reason || payload.message || res.statusText || 'unknown error');
+    const isDisconnected = /disconnected/i.test(reason);
+    const err = new Error(
+      isDisconnected
+        ? `Fonnte device DISCONNECTED (${reason}). Silakan buka dashboard fonnte.com -> Device -> reconnect / scan ulang QR WhatsApp.`
+        : `Fonnte send failed (${res.status}): ${JSON.stringify(payload)}`
+    );
+    err.code = isDisconnected ? 'FONNTE_DEVICE_DISCONNECTED' : 'FONNTE_SEND_FAILED';
+    err.fonntePayload = payload;
+    throw err;
   }
   return payload;
 }
@@ -233,22 +242,37 @@ export const POST = handleSchedule(async (metadata) => {
   const tgChatId = process.env.TELEGRAM_CHAT_ID;
 
   let sentCount = 0;
+  let deliveryError = null;
 
   if (fonnteToken && fonnteTarget) {
-    const result = await sendFonnteWhatsApp(fonnteToken, fonnteTarget, message);
-    console.log(`[pm-notify] Fonnte WhatsApp sent:`, JSON.stringify(result));
-    sentCount += 1;
+    try {
+      const result = await sendFonnteWhatsApp(fonnteToken, fonnteTarget, message);
+      console.log(`[pm-notify] Fonnte WhatsApp sent:`, JSON.stringify(result));
+      sentCount += 1;
+    } catch (err) {
+      deliveryError = err;
+      console.error(`[pm-notify] Fonnte gagal kirim [${err.code || 'ERROR'}]: ${err.message}`);
+    }
   } else {
     console.log('[pm-notify] FONNTE_TOKEN / FONNTE_TARGET belum diset di Vercel Environment Variables.');
   }
 
   if (tgToken && tgChatId) {
-    await sendTelegramOptional(tgToken, tgChatId, message);
-    console.log('[pm-notify] Optional Telegram alert sent.');
-    sentCount += 1;
+    try {
+      await sendTelegramOptional(tgToken, tgChatId, message);
+      console.log('[pm-notify] Optional Telegram alert sent.');
+      sentCount += 1;
+    } catch (err) {
+      if (!deliveryError) deliveryError = err;
+      console.error(`[pm-notify] Telegram fallback gagal kirim: ${err.message}`);
+    }
   }
 
   if (sentCount === 0) {
-    console.log(`[pm-notify] Preview pesan (belum ada channel aktif):\n${message}`);
+    console.log(`[pm-notify] Preview pesan (belum terkirim):\n${message}`);
+    if (deliveryError) {
+      // Tetap lempar error deskriptif agar riwayat Vercel Schedules mencatat pengiriman gagal
+      throw deliveryError;
+    }
   }
 });

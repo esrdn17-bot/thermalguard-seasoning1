@@ -419,7 +419,7 @@ function buildPlainNotificationMessage(pm) {
 
   const lines = [
     '*ALERT THERMALGUARD - SEASONING OIL 1*',
-    `Laporan Otomatis Sen-Sab | ${fmtDateId(pm.todayIso)} (08:30 WIB)`,
+    `Laporan Otomatis Sen-Sab | ${fmtDateId(pm.todayIso)} (09:00 WIB)`,
     ''
   ];
   if (alertFindings.length > 0) {
