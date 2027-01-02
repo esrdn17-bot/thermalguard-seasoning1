@@ -1,5 +1,5 @@
 """
-ThermalGuard Seasoning Oil 1 — Trial & Audit Akurasi Suhu FLIR R-JPEG (2026)
+Thermal Camera Checking Report — Seasoning Oil 1 — Trial & Audit Akurasi Suhu FLIR R-JPEG (2026)
 Fungsi:
   1. Membaca metadata radiometrik asli dari seluruh foto FLIR (.jpg) via ExifTool.
   2. Membandingkan berbagai tag suhu (ImageTemperatureMax, Box1MaxTemperature, Spot1Temperature)

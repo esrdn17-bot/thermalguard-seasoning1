@@ -1,51 +1,66 @@
-# ThermalGuard — Seasoning Oil 1
+# Thermal Camera Checking Report — Seasoning Oil 1
 
 Sistem web monitoring suhu panel listrik berbasis **3D Digital Twin** untuk Preventive Maintenance (PM) Departemen Seasoning Oil 1 menggunakan kamera termal **FLIR C3-X**.
 
-## URL Akses & Folder Google Drive
+## URL Akses
 - **Lokal:** `http://localhost:8080`
 - **Publik (Read-Only, HTTPS):** `https://thermalguard-seasoning1.vercel.app`
 - **Supabase Dashboard:** `https://supabase.com/dashboard/project/aknyjqesnufwnoebaovg`
-- **Arsip 2026 Google Drive (`PROJECT WEB-BASED THERMAL CAMERA MONITORING`):**
-  - `2026_THERMAL_CAMERA_ARCHIVE`: `https://drive.google.com/drive/folders/1ZHLrgFazDhEmdT_QpAJ88-H-RHy8XzT0`
-    - `01_PRE_PROCESS_PSO`: `1MENfIEZKGbisC-AmcDuMCIn4l517R909`
-    - `02_MAIN_PROCESS_KAJIWARA_PSO`: `1hRnuGxz-e2_uEjzNq4_F4ASO5tLCZmr6`
-    - `03_PACKING_PAO`: `11VjsqwiJyWl1MLr4uyRhLpfqa2PWjhiP`
-    - `04_MIXED_TO_SORT_2026`: `1TzeCtAIVsR3MYKxqygY1VGu9lW39d_qh`
 
-## Standar Suhu Internal Terbaru (5 Tingkat)
-- **Normal:** `< 30.0 °C` *(rentang transisi `30.0–39.9 °C` sementara dikelompokkan Normal)*
+## Standar Suhu Internal (PSO & PAO — 5 Tingkat)
+Berlaku untuk **Pre-Process (PSO)**, **Main Process Kajiwara (PSO)**, dan **Packing (PAO)**:
+- **Normal:** `< 30.0 °C` *(rentang 30.0–39.9 °C sementara dikelompokkan Normal/Transisi)*
 - **Observation:** `40.0 – 49.9 °C`
 - **Warning:** `50.0 – 59.9 °C` (monitor ≤ 7 hari)
 - **High Risk:** `60.0 – 69.9 °C` (tindakan segera ≤ 48 jam)
-- **Suhu Max (High Risk / Kritis):** `≥ 70.0 °C` (LOTO / tindakan darurat `< 24 jam`)
+- **Suhu Max / Melampaui Max:** `70.0 °C` dan `> 70.0 °C` / saturasi `> 160 °C` (Darurat / LOTO < 24 jam)
 
-## Sistem Notifikasi Otomatis (Telegram Bot — Paling Mudah & Gratis)
-Notifikasi dikirim otomatis untuk **3 pemicu**:
-1. **Hasil foto berstatus `WARNING` (50–60°C), `HIGH RISK` (60–70°C), dan `SUHU MAX` (≥70°C)**
-2. **Jadwal PM yang terlewat (`OVERDUE`)**
-3. **Jadwal PM yang akan datang (`UPCOMING`, H-3 s/d H-0)**
+## Fitur Utama (v4.0)
+- **Tampilan Analisis Khusus per Foto (Warning, High Risk, Suhu Max, Melampaui Max)** lengkap dengan viewer foto aktual dari Supabase Storage (`thermal-photos`) / Google Drive, filter area **PSO** & **PAO**, tombol navigasi **Prev / Next**, tab **Analisis & Tindakan** + **Parameter & Kalibrasi**, checklist lapangan, dan salin laporan WhatsApp per foto.
+- **3D Plant Digital Twin** (drag 360° + scroll fly-through 4 babak) & **Volumetric 3D Thermal Surface**.
+- **History Log & Kalender PM 2 Mingguan** + **Notifikasi Otomatis WhatsApp (Fonnte API)** setiap **Senin–Sabtu pukul 09:00 WIB** (`Asia/Jakarta`).
+- **Master Data Registry 2026** (9 folder bulanan, 1.362 file).
+- **Mode Read-Only Publik** (RLS `SELECT` terbuka untuk `anon`, seluruh `INSERT/UPDATE/DELETE` tetap terkunci).
 
-Dua jalur pemicu:
-- **Harian 08:00 WIB otomatis**: `web/api/pm-notify.js` dijalankan oleh **Vercel Schedules** (`web/vercel.json`).
-- **Real-time saat sync foto baru**: `python parser/sync_to_supabase.py --input "D:\FLIR_2026" --notify`.
-- **Manual / fallback di UI (Section 04)**: Preview pesan Telegram, Salin, **Kirim via WhatsApp ↗** (`wa.me`), dan **Unduh Kalender `.ics`**.
+## Upload & Sinkronisasi Foto Aktual FLIR 2026
+```powershell
+# 1. Uji akurasi suhu foto R-JPEG
+python parser/verify_thermal_accuracy.py --input "D:\FLIR_2026"
 
-### Langkah Aktivasi Bot Telegram (~2 Menit)
-1. Cari **`@BotFather`** di Telegram → `/newbot` → simpan **`TELEGRAM_BOT_TOKEN`**.
-2. Kirim `/start` ke bot (atau masukkan ke grup teknisi) → buka `https://api.telegram.org/bot<TOKEN>/getUpdates` → salin `chat.id` sebagai **`TELEGRAM_CHAT_ID`**.
-3. Masukkan kedua variabel di **Vercel Dashboard → `thermalguard-seasoning1` → Settings → Environment Variables** (Production) dan `.env` lokal.
-4. Uji lokal: `python parser/telegram_notify.py --test`.
-5. Deploy dari folder `web\`: `vercel --prod`.
+# 2. Dry-run parsing & sortir area
+python parser/sync_to_supabase.py --input "D:\FLIR_2026" --dry-run
 
-## Pengelompokan Foto FLIR Ignite 2026
-1. Unduh & ekstrak folder berakhiran `2026` dari `https://ignite.flir.com/library`.
-2. Jalankan pengelompokan otomatis:
-   ```powershell
-   python parser/organize_flir_2026.py --input "D:\FLIR_DOWNLOAD" --output "D:\2026_THERMAL_CAMERA_ARCHIVE"
-   ```
-3. Unggah hasil folder `01_PRE_PROCESS_PSO`, `02_MAIN_PROCESS_KAJIWARA_PSO`, `03_PACKING_PAO`, dan `04_MIXED_TO_SORT_2026` ke **`PROJECT WEB-BASED THERMAL CAMERA MONITORING/2026_THERMAL_CAMERA_ARCHIVE`** di Google Drive.
-4. Sync metadata & kirim alert Telegram otomatis:
-   ```powershell
-   python parser/sync_to_supabase.py --input "D:\2026_THERMAL_CAMERA_ARCHIVE" --notify
-   ```
+# 3. Upload foto ke Supabase Storage (`thermal-photos`) + sync metadata ke database
+set SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+python parser/sync_to_supabase.py --input "D:\FLIR_2026"
+```
+
+## Struktur File Program
+```text
+C:\Projects\thermal-camera-checking-report\
+├── README.md
+├── .env.example
+├── start-local.ps1
+├── web/
+│   ├── index.html
+│   ├── app.js
+│   ├── styles.css
+│   ├── favicon.svg
+│   ├── vercel.json
+│   ├── package.json
+│   └── api/pm-notify.js
+├── parser/
+│   ├── flir_2026_config.json
+│   ├── parse_flir_rjpeg.py
+│   ├── sync_to_supabase.py
+│   ├── verify_thermal_accuracy.py
+│   └── telegram_notifier.py
+└── supabase/
+    └── migrations/
+        ├── 0001_initial_schema.sql
+        ├── 0002_seed_2026_master.sql
+        ├── 0003_advisor_optimizations.sql
+        ├── 0004_anon_readonly_policies.sql
+        ├── 0005_internal_60_70_and_schedule.sql
+        └── 0006_tccr_rename_and_photo_storage.sql
+```

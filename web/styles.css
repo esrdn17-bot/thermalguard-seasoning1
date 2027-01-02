@@ -77,3 +77,55 @@ canvas.orbit:active { cursor: grabbing; }
 .scrolly-wrapper { height: 280vh; position: relative; }
 .scrolly-sticky { position: sticky; top: 0; height: 100vh; width: 100%; overflow: hidden; }
 @media (max-width: 768px) { .scrolly-wrapper { height: 220vh; } }
+.photo-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.photo-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+}
+.photo-frame {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #060911;
+}
+.photo-frame img, .photo-frame canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.photo-card:hover .photo-frame img,
+.photo-card:hover .photo-frame canvas {
+  transform: scale(1.03);
+}
+.detail-photo-wrap.zoomed img,
+.detail-photo-wrap.zoomed canvas {
+  transform: scale(1.65);
+  cursor: zoom-out;
+}
+.detail-photo-wrap img,
+.detail-photo-wrap canvas {
+  transition: transform 0.28s ease;
+  cursor: zoom-in;
+}
+.temp-gauge-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e 0%, #22c55e 22%, #38bdf8 34%, #f59e0b 52%, #f97316 70%, #ff3b4e 84%, #dc2626 100%);
+  overflow: visible;
+}
+.temp-gauge-pin {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 3px solid #ff3b4e;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 14px rgba(255, 59, 78, 0.9);
+}

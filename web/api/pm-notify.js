@@ -56,8 +56,8 @@ function classifyTemp(maxTempC, isSaturated = false) {
   return 'NORMAL';
 }
 
-function statusLabel(cls, isSaturated = false) {
-  if (cls === 'HIGH_RISK_MAX') return isSaturated ? 'SUHU MAX (SAT)' : 'SUHU MAX >=70C';
+function statusLabel(cls, isSaturated = false, maxTempC = 0) {
+  if (cls === 'HIGH_RISK_MAX') return isSaturated ? 'MELAMPAUI MAX (SAT)' : (Number(maxTempC) > 70 ? 'MELAMPAUI MAX (>70C)' : 'SUHU MAX (70C)');
   if (cls === 'HIGH_RISK') return 'HIGH RISK 60-70C';
   if (cls === 'WARNING') return 'WARNING 50-60C';
   return cls;
@@ -80,20 +80,21 @@ async function fetchSupabase(path) {
 // Format bersih bebas-emoji agar terbaca rapi di semua versi WhatsApp Web / HP
 function buildWhatsAppMessage(alerts, overdue, upcoming, latestCapture, todayIso) {
   const lines = [
-    '*ALERT THERMALGUARD - SEASONING OIL 1*',
+    '*ALERT THERMAL CAMERA CHECKING REPORT*',
+    'Seasoning Oil 1 — PSO & PAO',
     `Laporan Otomatis Sen-Sab | ${formatDateId(todayIso)} (09:00 WIB)`,
     ''
   ];
 
   if (alerts.length > 0) {
-    lines.push(`*[TEMUAN] WARNING & HIGH RISK (${alerts.length})*`);
+    lines.push(`*[TEMUAN] WARNING, HIGH RISK & SUHU MAX (${alerts.length})*`);
     for (const item of alerts.slice(0, 8)) {
-      const tag = item.cls === 'WARNING' ? '[WARN]' : (item.cls === 'HIGH_RISK_MAX' ? '[SUHU MAX]' : '[HIGH RISK]');
+      const tag = item.cls === 'WARNING' ? '[WARN]' : (item.cls === 'HIGH_RISK_MAX' ? (item.is_saturated || Number(item.max_temp_c) > 70 ? '[>MAX]' : '[SUHU MAX]') : '[HIGH RISK]');
       const tempVal = `${item.is_saturated ? '>' : ''}${Number(item.max_temp_c).toFixed(1)} C`;
       const panel = item.panel_name || item.raw_flir_notes || item.file_name;
       lines.push(
         `- ${tag} *${panel}* : *${tempVal}*\n` +
-          `  Status: ${statusLabel(item.cls, item.is_saturated)}\n` +
+          `  Status: ${statusLabel(item.cls, item.is_saturated, item.max_temp_c)}\n` +
           `  File: ${item.file_name} | ${item.area_name || item.area_group || '-'}`
       );
     }

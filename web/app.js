@@ -35,7 +35,35 @@ let records = [
 
 let liveSchedules = [];
 let liveLatestCapture = null;
-let state = { unit: 'C', area: 'all', status: 'all', search: '', selectedId: 'real-2967', palette: 'iron', renderMode: 'solid', manualOverride: false, calMonth: 11, calYear: 2026, analysisFilter: 'all' };
+let state = { unit: 'C', area: 'all', status: 'all', search: '', selectedId: 'real-2967', palette: 'iron', renderMode: 'solid', manualOverride: false, calMonth: 11, calYear: 2026, analysisFilter: 'all', analysisArea: 'all', detailId: null };
+
+function areaGroupCode(area) {
+  return area === 'Packing' ? 'PAO' : 'PSO';
+}
+
+function getPhotoSource(r) {
+  if (r.photoUrl) return { url: r.photoUrl, kind: 'storage', label: 'FOTO AKTUAL FLIR' };
+  if (r.driveFileId) return { url: `https://drive.google.com/thumbnail?id=${encodeURIComponent(r.driveFileId)}&sz=w1000`, kind: 'drive', label: 'FOTO GOOGLE DRIVE' };
+  return { url: null, kind: 'preview', label: 'BELUM UPLOAD FOTO ASLI' };
+}
+
+function classifyDetailed(r) {
+  if (r.saturated || r.maxTempC > MAX_CRIT_C) return 'MAX_EXCEEDED';
+  if (r.maxTempC === MAX_CRIT_C) return 'MAX_AT_LIMIT';
+  if (r.maxTempC >= HIGH_MIN_C) return 'HIGH_RISK';
+  if (r.maxTempC >= WARN_MIN_C) return 'WARNING';
+  if (r.maxTempC >= OBS_MIN_C) return 'OBSERVATION';
+  return 'NORMAL';
+}
+
+function metaDetailed(det, sat = false) {
+  if (det === 'MAX_EXCEEDED') return { label: sat ? 'MELAMPAUI MAX (SAT)' : 'MELAMPAUI MAX >70°', hex: '#ff2e4c' };
+  if (det === 'MAX_AT_LIMIT') return { label: 'SUHU MAX 70°', hex: '#ff4d4f' };
+  if (det === 'HIGH_RISK') return { label: 'HIGH RISK 60–70°', hex: '#f97316' };
+  if (det === 'WARNING') return { label: 'WARNING 50–60°', hex: '#f59e0b' };
+  if (det === 'OBSERVATION') return { label: 'OBSERVATION 40–50°', hex: '#38bdf8' };
+  return { label: 'NORMAL <30°*', hex: '#22c55e' };
+}
 
 function escapeHtml(v) {
   return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -93,14 +121,86 @@ async function trySupabaseSync() {
   const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
   try {
     const [inspRes, schedRes, latestRes] = await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/v_dashboard_inspections?select=*`, { headers }),
+      fetch(`${SUPABASE_URL}/rest/v1/v_dashboard_inspections?select=*&order=max_temp_c.desc`, { headers }),
       fetch(`${SUPABASE_URL}/rest/v1/pm_schedules?is_active=eq.true&order=next_due_date.asc`, { headers }),
       fetch(`${SUPABASE_URL}/rest/v1/v_latest_capture?select=*`, { headers })
     ]);
     if (inspRes.ok) {
       const rows = await inspRes.json();
       if (Array.isArray(rows) && rows.length > 0) {
+        let actualPhotoCount = 0;
+        rows.forEach(row => {
+          if (row.photo_url || row.drive_file_id) actualPhotoCount += 1;
+          const idx = records.findIndex(r => r.file === row.file_name);
+          const mappedArea = row.area_name || (row.area_group === 'PAO' ? 'Packing' : 'Pre-Process');
+          const cap = row.captured_at ? row.captured_at.slice(0, 16).replace('T', ' ') : '-';
+          const patch = {
+            photoUrl: row.photo_url || null,
+            storagePath: row.storage_path || null,
+            driveFileId: row.drive_file_id || null,
+            driveViewUrl: row.drive_view_url || null,
+            maxTempC: row.max_temp_c != null ? Number(row.max_temp_c) : undefined,
+            spotTempC: row.spot_temp_c != null ? Number(row.spot_temp_c) : undefined,
+            ambientC: row.ambient_temp_c != null ? Number(row.ambient_temp_c) : undefined,
+            saturated: !!row.is_saturated,
+            emissivity: row.emissivity != null ? Number(row.emissivity) : undefined,
+            distanceM: row.distance_m != null ? Number(row.distance_m) : undefined,
+            notes: row.raw_flir_notes || undefined,
+            capturedAt: cap,
+            cameraModel: row.camera_model || 'FLIR C3-X',
+            sla: row.action_sla || undefined,
+            corrective: row.corrective_action || undefined,
+            preventive: row.preventive_action || undefined,
+            actionStatus: row.action_status || undefined,
+            priority: row.action_priority || undefined
+          };
+          if (idx >= 0) {
+            Object.entries(patch).forEach(([k, v]) => { if (v !== undefined) records[idx][k] = v; });
+          } else {
+            const mx = Number(row.max_temp_c || 0);
+            records.push({
+              id: `db-${row.id}`,
+              source: 'REAL',
+              file: row.file_name,
+              panelName: row.panel_name || row.raw_flir_notes || row.file_name,
+              component: row.component_name || row.component_type || 'Komponen Panel',
+              area: mappedArea,
+              notes: row.raw_flir_notes || '-',
+              capturedAt: cap,
+              uploadedAt: row.uploaded_at ? row.uploaded_at.slice(0, 16).replace('T', ' ') : '-',
+              maxTempC: mx,
+              saturated: !!row.is_saturated,
+              spotTempC: Number(row.spot_temp_c || Math.max(25, mx - 5)),
+              ambientC: Number(row.ambient_temp_c || 30),
+              emissivity: Number(row.emissivity || 1.0),
+              distanceM: Number(row.distance_m || 0.0),
+              historyC: [Math.max(25, mx - 12), Math.max(25, mx - 9), Math.max(25, mx - 7), Math.max(25, mx - 4), Math.max(25, mx - 2), mx].map(v => +v.toFixed(1)),
+              pos3d: { x: mappedArea === 'Packing' ? 2.1 : mappedArea === 'Main Process (Kajiwara)' ? 0.1 : -2.0, y: 0.52, z: (Math.random() - 0.5) * 1.2 },
+              peakOffset: { x: 0.05, z: 0.05 },
+              rootCause: `Data aktual dari database Thermal Camera Checking Report (${row.source_folder_name || '2026'}).`,
+              corrective: row.corrective_action || 'Lakukan verifikasi lapangan sesuai standar SLA.',
+              preventive: row.preventive_action || 'Re-scan thermal dengan emissivity 0.85–0.90 & jarak 0.5–1.0 m.',
+              actionStatus: row.action_status || 'OPEN',
+              sla: row.action_sla || 'Segera (< 24 Jam)',
+              priority: row.action_priority || 'P1',
+              photoUrl: row.photo_url || null,
+              driveFileId: row.drive_file_id || null,
+              driveViewUrl: row.drive_view_url || null,
+              cameraModel: row.camera_model || 'FLIR C3-X'
+            });
+          }
+        });
         document.getElementById('dbStatusBadge').textContent = `LIVE SUPABASE (READ-ONLY) · ${rows.length} DATA RIIL`;
+        const note = document.getElementById('photoSyncNote');
+        if (note) {
+          if (actualPhotoCount > 0) {
+            note.className = 'dock rounded-xl px-3.5 py-2 text-[11px] mono text-emerald-300 border border-emerald-500/35 shrink-0';
+            note.textContent = `✓ ${actualPhotoCount} foto asli FLIR terhubung langsung`;
+          } else {
+            note.className = 'dock rounded-xl px-3.5 py-2 text-[11px] mono text-amber-300 border border-amber-500/30 shrink-0';
+            note.textContent = `Menunggu upload foto asli FLIR 2026 (${rows.length} record siap)`;
+          }
+        }
       }
     }
     if (schedRes.ok) {
@@ -111,7 +211,7 @@ async function trySupabaseSync() {
       const lRows = await latestRes.json();
       if (Array.isArray(lRows) && lRows.length > 0) liveLatestCapture = lRows[0];
     }
-    renderReminderAndCalendar();
+    renderAll();
   } catch (_) {}
 }
 trySupabaseSync();
@@ -418,15 +518,17 @@ function buildPlainNotificationMessage(pm) {
     .sort((a, b) => rank(b.st) - rank(a.st) || b.maxTempC - a.maxTempC);
 
   const lines = [
-    '*ALERT THERMALGUARD - SEASONING OIL 1*',
+    '*ALERT THERMAL CAMERA CHECKING REPORT*',
+    'Seasoning Oil 1 — PSO & PAO',
     `Laporan Otomatis Sen-Sab | ${fmtDateId(pm.todayIso)} (09:00 WIB)`,
     ''
   ];
   if (alertFindings.length > 0) {
-    lines.push(`*[TEMUAN] WARNING & HIGH RISK (${alertFindings.length})*`);
+    lines.push(`*[TEMUAN] WARNING, HIGH RISK & SUHU MAX (${alertFindings.length})*`);
     alertFindings.slice(0, 6).forEach(r => {
-      const tag = r.st === 'WARNING' ? '[WARN]' : (r.st === 'MAX_CRITICAL' ? '[SUHU MAX]' : '[HIGH RISK]');
-      lines.push(`- ${tag} *${r.panelName}* : ${fmtT(r.maxTempC, r.saturated)}\n  Status: ${meta(r.st, r.saturated).label} | File: ${r.file} (${r.area})`);
+      const det = classifyDetailed(r);
+      const tag = det === 'WARNING' ? '[WARN]' : (det === 'MAX_EXCEEDED' ? '[>MAX]' : (det === 'MAX_AT_LIMIT' ? '[SUHU MAX]' : '[HIGH RISK]'));
+      lines.push(`- ${tag} *${r.panelName}* : ${fmtT(r.maxTempC, r.saturated)}\n  Status: ${metaDetailed(det, r.saturated).label} | File: ${r.file} (${r.area})`);
     });
     if (alertFindings.length > 6) lines.push(`  ...dan ${alertFindings.length - 6} temuan lainnya di dashboard.`);
     lines.push('');
@@ -466,7 +568,7 @@ function downloadIcsCalendar(pm) {
     const de = nextDt.toISOString().slice(0, 10).replace(/-/g, '');
     events.push([
       'BEGIN:VEVENT',
-      `UID:thermalguard-pm-${ds}@seasoning1`,
+      `UID:tccr-pm-${ds}@seasoning1`,
       `DTSTART;VALUE=DATE:${ds}`,
       `DTEND;VALUE=DATE:${de}`,
       'SUMMARY:PM Thermal Camera (FLIR C3-X) — Seasoning Oil 1',
@@ -482,16 +584,16 @@ function downloadIcsCalendar(pm) {
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//ThermalGuard Seasoning Oil 1//PM Schedule//ID',
+    'PRODID:-//Thermal Camera Checking Report Seasoning Oil 1//PM Schedule//ID',
     'CALSCALE:GREGORIAN',
-    'X-WR-CALNAME:PM Thermal Camera Seasoning Oil 1',
+    'X-WR-CALNAME:PM Thermal Camera Checking Report',
     ...events,
     'END:VCALENDAR'
   ].join('\r\n');
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'thermalguard-pm-2minggu.ics';
+  a.download = 'thermal-camera-checking-report-pm-2minggu.ics';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
@@ -538,8 +640,8 @@ function renderReminderAndCalendar() {
     .sort((a, b) => (b.source === 'REAL' ? 1 : 0) - (a.source === 'REAL' ? 1 : 0) || (b.capturedAt || '').localeCompare(a.capturedAt || ''))
     .slice(0, 6);
   document.getElementById('historyLogBody').innerHTML = hist.map(r => {
-    const st = classify(r), m = meta(st, r.saturated);
-    return `<tr onclick="pickRec('${r.id}')" class="hover:bg-white/[0.03] cursor-pointer"><td class="p-3 mono text-slate-300 whitespace-nowrap">${escapeHtml(r.capturedAt || '-')}</td><td class="p-3"><span class="font-semibold text-white">${escapeHtml(r.file)}</span> ${r.source === 'REAL' ? '<span class="text-[10px] mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">AKTUAL</span>' : ''}</td><td class="p-3 text-slate-300">${escapeHtml(r.panelName)}<div class="text-[11px] text-slate-500">${escapeHtml(r.notes)}</div></td><td class="p-3 text-right mono font-bold tabular-nums whitespace-nowrap" style="color:${m.hex};">${fmtT(r.maxTempC, r.saturated)}</td><td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] mono font-bold whitespace-nowrap" style="color:${m.hex}; background:${m.hex}22;">${m.label}</span></td></tr>`;
+    const det = classifyDetailed(r), m = metaDetailed(det, r.saturated);
+    return `<tr onclick="openPhotoDetail('${r.id}')" class="hover:bg-white/[0.04] cursor-pointer"><td class="p-3 mono text-slate-300 whitespace-nowrap">${escapeHtml(r.capturedAt || '-')}</td><td class="p-3"><span class="font-semibold text-white">${escapeHtml(r.file)}</span> ${r.source === 'REAL' ? '<span class="text-[10px] mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">AKTUAL</span>' : ''}</td><td class="p-3 text-slate-300">${escapeHtml(r.panelName)}<div class="text-[11px] text-slate-500">${escapeHtml(r.notes)}</div></td><td class="p-3 text-right mono font-bold tabular-nums whitespace-nowrap" style="color:${m.hex};">${fmtT(r.maxTempC, r.saturated)}</td><td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] mono font-bold whitespace-nowrap" style="color:${m.hex}; background:${m.hex}22;">${m.label}</span></td></tr>`;
   }).join('');
 
   // Render ringkasan trigger notifikasi Section 04 (4 kartu: Temuan, Overdue, Upcoming, Siklus +14 hr)
@@ -571,6 +673,268 @@ function renderReminderAndCalendar() {
   if (prevText) prevText.textContent = plainMsg;
 }
 
+function drawThermalPreviewCanvas(canvasEl, rec) {
+  if (!canvasEl) return;
+  const w = canvasEl.width || 480, h = canvasEl.height || 300;
+  const ctx = canvasEl.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  const ox = 0.5 + (rec.peakOffset?.x || 0) * 0.65;
+  const oy = 0.48 + (rec.peakOffset?.z || 0) * 0.65;
+  const amp = Math.min(1.0, Math.max(0.28, (rec.maxTempC - rec.ambientC) / 110));
+  const step = 2;
+  for (let y = 0; y < h; y += step) {
+    const ny = y / h;
+    for (let x = 0; x < w; x += step) {
+      const nx = x / w;
+      const dx1 = (nx - ox) * 2.1, dy1 = (ny - oy) * 1.9;
+      const dx2 = (nx - (1 - ox * 0.72)) * 2.4, dy2 = (ny - 0.62) * 2.1;
+      const base = 0.08 + 0.05 * Math.sin(nx * 10) * Math.cos(ny * 8);
+      const hot1 = Math.exp(-(dx1 * dx1 + dy1 * dy1) * 4.5) * amp;
+      const hot2 = Math.exp(-(dx2 * dx2 + dy2 * dy2) * 3.8) * amp * 0.45;
+      const t = Math.max(0, Math.min(1, base + hot1 + hot2));
+      const rgb = palRGB(t, state.palette || 'iron');
+      for (let yy = 0; yy < step && y + yy < h; yy++) {
+        for (let xx = 0; xx < step && x + xx < w; xx++) {
+          const idx = ((y + yy) * w + (x + xx)) * 4;
+          d[idx] = rgb[0]; d[idx + 1] = rgb[1]; d[idx + 2] = rgb[2]; d[idx + 3] = 255;
+        }
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Subtle thermal frame grid + crosshair at peak
+  const px = ox * w, py = oy * h;
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(w * 0.08, h * 0.14, w * 0.84, h * 0.72);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(px - 10, py); ctx.lineTo(px - 3, py);
+  ctx.moveTo(px + 3, py); ctx.lineTo(px + 10, py);
+  ctx.moveTo(px, py - 10); ctx.lineTo(px, py - 3);
+  ctx.moveTo(px, py + 3); ctx.lineTo(px, py + 10);
+  ctx.stroke();
+
+  // Mini color bar on right
+  const barX = w - 22, barY = 34, barH = h - 72;
+  const grad = ctx.createLinearGradient(0, barY + barH, 0, barY);
+  [0, 0.25, 0.5, 0.75, 1].forEach(s => grad.addColorStop(s, `rgb(${palRGB(s, state.palette || 'iron').join(',')})`));
+  ctx.fillStyle = grad;
+  ctx.fillRect(barX, barY, 8, barH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.strokeRect(barX, barY, 8, barH);
+
+  // FLIR C3-X overlay corner text
+  ctx.font = 'bold 11px ui-monospace, monospace';
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(10, h - 28, Math.min(w - 20, 175), 20);
+  ctx.fillStyle = '#fef08a';
+  ctx.textAlign = 'left';
+  ctx.fillText(`PREVIEW · ${rec.file}`, 16, h - 14);
+}
+
+function getActionablePhotos() {
+  return records
+    .map(r => ({ ...r, status: classify(r), detailed: classifyDetailed(r), deltaT: r.maxTempC - r.ambientC }))
+    .filter(r => r.detailed !== 'NORMAL')
+    .filter(r => state.analysisArea === 'all' || r.area === state.analysisArea)
+    .filter(r => state.analysisFilter === 'all' || r.detailed === state.analysisFilter)
+    .sort((a, b) => (b.saturated ? 1 : 0) - (a.saturated ? 1 : 0) || b.maxTempC - a.maxTempC);
+}
+
+function getChecklistItems(rec) {
+  const det = classifyDetailed(rec);
+  const items = [];
+  if (det === 'MAX_EXCEEDED' || det === 'MAX_AT_LIMIT') {
+    items.push('LOTO & isolasi beban panel sebelum pembukaan cover (<24 jam)');
+    items.push('Periksa tanda gosong/leleh & kencangkan torsi baut terminal');
+    items.push('Ukur arus beban fasa R-S-T dengan clamp meter');
+  } else if (det === 'HIGH_RISK') {
+    items.push('Bersihkan filter ventilasi panel & sirip heatsink (<=48 jam)');
+    items.push('Cek koneksi lug/terminal dan putaran cooling fan');
+    items.push('Ukur arus beban operasi dibanding nameplate');
+  } else {
+    items.push('Jadwalkan pengecekan torsi terminal pada downtime terdekat');
+    items.push('Bersihkan residu debu/uap minyak area panel');
+    items.push('Catat baseline suhu untuk pembandingan siklus berikutnya');
+  }
+  items.push('Re-scan thermal dengan Emissivity 0.85–0.90 & jarak 0.5–1.0 m');
+  return items;
+}
+
+function buildSinglePhotoWa(rec) {
+  const det = classifyDetailed(rec), dm = metaDetailed(det, rec.saturated);
+  const grp = areaGroupCode(rec.area);
+  return [
+    '*LAPORAN FOTO THERMAL — THERMAL CAMERA CHECKING REPORT*',
+    `Panel: *${rec.panelName}* (${grp} · ${rec.area})`,
+    `File: ${rec.file} | Tanggal: ${rec.capturedAt || '-'}`,
+    `Suhu Max: *${fmtT(rec.maxTempC, rec.saturated)}* | ΔT: ${fmtD(rec.maxTempC - rec.ambientC)}`,
+    `Indikator: *${dm.label}*`,
+    `SLA Target: ${rec.sla}`,
+    '',
+    `Penyebab: ${rec.rootCause}`,
+    `Tindakan Segera: ${rec.corrective}`,
+    `Pencegahan: ${rec.preventive}`,
+    '',
+    `Detail Web: ${DASHBOARD_URL.replace('#schedule', '#analysis')}`
+  ].join('\n');
+}
+
+function renderDetailTrendSvg(rec) {
+  const vals = rec.historyC.map(tv), oV = tv(OBS_MIN_C), wV = tv(WARN_MIN_C), hV = tv(HIGH_MIN_C), mV = tv(MAX_CRIT_C);
+  const maxY = Math.max(...vals, mV) * 1.12, minY = Math.min(...vals, tv(rec.ambientC), tv(NORM_MAX_C)) * 0.88;
+  const W = 520, H = 165, PL = 38, PR = 14, PT = 12, PB = 22;
+  const xp = i => PL + (i / (vals.length - 1)) * (W - PL - PR);
+  const yp = v => PT + (1 - (v - minY) / (maxY - minY || 1)) * (H - PT - PB);
+  const line = vals.map((v, i) => `${i ? 'L' : 'M'}${xp(i).toFixed(1)},${yp(v).toFixed(1)}`).join(' ');
+  const dm = metaDetailed(classifyDetailed(rec), rec.saturated);
+  return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">` +
+    [0, 0.5, 1].map(f => { const v = minY + f * (maxY - minY), y = yp(v); return `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="rgba(255,255,255,0.08)" /><text x="${PL - 6}" y="${y + 4}" text-anchor="end" fill="#64748b" font-size="10">${v.toFixed(0)}</text>`; }).join('') +
+    `<line x1="${PL}" y1="${yp(wV)}" x2="${W - PR}" y2="${yp(wV)}" stroke="#f59e0b" stroke-width="1" stroke-dasharray="3 3" />` +
+    `<line x1="${PL}" y1="${yp(hV)}" x2="${W - PR}" y2="${yp(hV)}" stroke="#f97316" stroke-width="1" stroke-dasharray="4 3" />` +
+    `<line x1="${PL}" y1="${yp(mV)}" x2="${W - PR}" y2="${yp(mV)}" stroke="#ff3b4e" stroke-width="1.3" stroke-dasharray="4 3" />` +
+    `<path d="${line}" fill="none" stroke="${dm.hex}" stroke-width="2.5" stroke-linecap="round" />` +
+    vals.map((v, i) => `<circle cx="${xp(i)}" cy="${yp(v)}" r="${i === vals.length - 1 ? 5 : 3}" fill="${dm.hex}" stroke="#fff" stroke-width="1.2" /><text x="${xp(i)}" y="${H - 6}" text-anchor="middle" fill="#94a3b8" font-size="10">${months[i]}</text>`).join('') +
+    `</svg>`;
+}
+
+function renderChecklist(rec) {
+  const key = `tccr_chk_${rec.id}`;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+  const items = getChecklistItems(rec);
+  const doneCount = items.filter((_, i) => saved[i]).length;
+  document.getElementById('pdCheckCount').textContent = `${doneCount}/${items.length}`;
+  document.getElementById('pdChecklist').innerHTML = items.map((txt, i) => `
+    <label class="flex items-start gap-2 cursor-pointer text-[11px] ${saved[i] ? 'text-emerald-300 line-through opacity-80' : 'text-slate-200'}">
+      <input type="checkbox" data-chk-idx="${i}" ${saved[i] ? 'checked' : ''} class="mt-0.5 accent-emerald-500 cursor-pointer" />
+      <span>${escapeHtml(txt)}</span>
+    </label>`).join('');
+  document.querySelectorAll('#pdChecklist input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', e => {
+      saved[e.target.dataset.chkIdx] = e.target.checked;
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch (_) {}
+      renderChecklist(rec);
+    });
+  });
+}
+
+window.openPhotoDetail = id => {
+  const rec = records.find(r => r.id === id);
+  if (!rec) return;
+  state.detailId = id;
+  state.selectedId = id;
+  const det = classifyDetailed(rec), dm = metaDetailed(det, rec.saturated);
+  const grp = areaGroupCode(rec.area);
+  const src = getPhotoSource(rec);
+  const pool = getActionablePhotos();
+  const idx = pool.findIndex(r => r.id === id);
+  document.getElementById('pdCounter').textContent = idx >= 0 ? `${idx + 1} / ${pool.length}` : '1 / 1';
+  document.getElementById('pdAreaBadge').textContent = `${grp} · ${rec.area}`;
+  document.getElementById('pdAreaBadge').style.background = grp === 'PAO' ? 'rgba(34,197,94,0.2)' : 'rgba(56,189,248,0.2)';
+  document.getElementById('pdAreaBadge').style.color = grp === 'PAO' ? '#4ade80' : '#38bdf8';
+  const sb = document.getElementById('pdStatusBadge');
+  sb.textContent = dm.label; sb.style.color = dm.hex; sb.style.background = `${dm.hex}24`;
+  document.getElementById('pdSourceBadge').textContent = rec.source === 'REAL' ? 'DATA RIIL FLIR' : 'DATA REFERENSI';
+  document.getElementById('pdTitle').textContent = rec.panelName;
+  document.getElementById('pdSubtitle').textContent = `${rec.file} · ${rec.component}`;
+  document.getElementById('pdCapturedAt').textContent = rec.capturedAt || '-';
+  document.getElementById('pdCamera').textContent = rec.cameraModel || 'FLIR C3-X';
+  document.getElementById('pdEmiss').textContent = rec.emissivity.toFixed(2);
+  document.getElementById('pdEmiss').style.color = rec.emissivity >= 0.99 ? '#fbbf24' : '#4ade80';
+  document.getElementById('pdDist').textContent = `${rec.distanceM.toFixed(1)} m`;
+  document.getElementById('pdDist').style.color = rec.distanceM === 0 ? '#fbbf24' : '#4ade80';
+  document.getElementById('pdNotes').textContent = `Notes: ${rec.notes || '-'}`;
+  document.getElementById('pdTempOverlay').textContent = fmtT(rec.maxTempC, rec.saturated);
+  document.getElementById('pdTempOverlay').style.color = dm.hex;
+  document.getElementById('pdPeakLabel').textContent = `${fmtT(rec.maxTempC, rec.saturated)} · ${dm.label}`;
+  document.getElementById('pdPeakLabel').style.color = dm.hex;
+
+  const gaugePct = Math.max(4, Math.min(98, ((rec.maxTempC - 20) / 70) * 100));
+  document.getElementById('pdGaugePin').style.left = `${gaugePct}%`;
+  document.getElementById('pdGaugePin').style.borderColor = dm.hex;
+
+  const imgEl = document.getElementById('pdRealImg');
+  const cvEl = document.getElementById('pdThermalCanvas');
+  const pill = document.getElementById('pdPhotoSourcePill');
+  const notice = document.getElementById('pdPhotoNotice');
+  const openOrig = document.getElementById('pdOpenOriginalBtn');
+  document.getElementById('pdPhotoWrap').classList.remove('zoomed');
+
+  if (src.url) {
+    imgEl.src = src.url;
+    imgEl.classList.remove('hidden');
+    cvEl.classList.add('hidden');
+    pill.textContent = src.label;
+    pill.style.color = '#4ade80';
+    notice.className = 'text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2';
+    notice.textContent = 'Menampilkan foto thermal aktual dari penyimpanan sistem. Klik gambar untuk zoom.';
+    openOrig.href = rec.driveViewUrl || src.url;
+    openOrig.classList.remove('hidden');
+  } else {
+    imgEl.classList.add('hidden');
+    cvEl.classList.remove('hidden');
+    cvEl.width = 640; cvEl.height = 480;
+    drawThermalPreviewCanvas(cvEl, rec);
+    pill.textContent = 'PREVIEW SIMULASI';
+    pill.style.color = '#fbbf24';
+    notice.className = 'text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2';
+    notice.textContent = 'Foto asli dari FLIR Ignite belum di-upload ke Storage. Setelah file 2026 diunduh & disinkronkan via sync_to_supabase.py, gambar asli otomatis tampil di sini.';
+    openOrig.classList.add('hidden');
+  }
+
+  document.getElementById('pdRootCause').textContent = rec.rootCause;
+  document.getElementById('pdCorrective').textContent = rec.corrective;
+  document.getElementById('pdPreventive').textContent = rec.preventive;
+  document.getElementById('pdSla').textContent = rec.sla;
+  document.getElementById('pdActionStatus').textContent = rec.actionStatus || 'OPEN';
+  document.getElementById('pdCopyStatus').textContent = '';
+
+  const waTxt = buildSinglePhotoWa(rec);
+  document.getElementById('pdSendWaBtn').href = `https://wa.me/?text=${encodeURIComponent(waTxt)}`;
+  renderChecklist(rec);
+
+  // Parameter & Trend tab
+  const deltaT = rec.maxTempC - rec.ambientC;
+  document.getElementById('pdParamGrid').innerHTML = [
+    { l: 'SUHU MAX', v: fmtT(rec.maxTempC, rec.saturated), c: dm.hex },
+    { l: 'SPOT TEMP', v: fmtT(rec.spotTempC), c: '#e2e8f0' },
+    { l: 'AMBIENT', v: fmtT(rec.ambientC), c: '#38bdf8' },
+    { l: 'DELTA-T (ΔT)', v: fmtD(deltaT), c: deltaT >= 30 ? '#ff3b4e' : '#f59e0b' },
+    { l: 'EMISSIVITY', v: rec.emissivity.toFixed(2), c: rec.emissivity >= 0.99 ? '#fbbf24' : '#4ade80' },
+    { l: 'JARAK UKUR', v: `${rec.distanceM.toFixed(1)} m`, c: rec.distanceM === 0 ? '#fbbf24' : '#4ade80' }
+  ].map(k => `<div class="p-3 rounded-xl bg-white/[0.03] border border-white/10"><div class="text-[10px] mono text-slate-400">${k.l}</div><div class="text-base font-black tabular-nums mt-0.5" style="color:${k.c};">${k.v}</div></div>`).join('');
+
+  const calWarn = document.getElementById('pdCalWarning');
+  if (rec.emissivity >= 0.99 || rec.distanceM === 0) {
+    calWarn.classList.remove('hidden');
+    calWarn.innerHTML = '<strong>⚠ Peringatan Kalibrasi:</strong> Emissivity masih default <code>1.00</code> atau jarak <code>0.0 m</code>. Saat re-scan, ubah ke emissivity <code>0.85–0.90</code> dan jarak <code>0.5–1.0 m</code> agar pembacaan lebih akurat.';
+  } else {
+    calWarn.classList.add('hidden');
+  }
+  document.getElementById('pdTrendChart').innerHTML = renderDetailTrendSvg(rec);
+  document.getElementById('photoDetailModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+};
+
+function closePhotoDetail() {
+  document.getElementById('photoDetailModal')?.classList.add('hidden');
+  document.body.style.overflow = '';
+  state.detailId = null;
+}
+
+function stepPhotoDetail(dir) {
+  const pool = getActionablePhotos();
+  if (!pool.length) return;
+  const idx = pool.findIndex(r => r.id === state.detailId);
+  const next = idx < 0 ? 0 : (idx + dir + pool.length) % pool.length;
+  openPhotoDetail(pool[next].id);
+}
+
 function renderAll() {
   const list = getFiltered();
   const sel = records.find(r => r.id === state.selectedId) || list[0] || records[0];
@@ -594,17 +958,17 @@ function renderAll() {
     `<div class="text-amber-400">● ${warnCnt} Warn 50–60°</div>` +
     `<div class="text-sky-400">● ${obsCnt} Obs 40–50°</div>` +
     `<div class="text-emerald-400">● ${normCnt} Normal</div>`;
-  const r0 = records[0], r0m = meta(classify(r0), r0.saturated);
-  document.getElementById('heroHotLabel').textContent = `${r0.file} · PSO`;
+  const r0 = records[0], r0m = metaDetailed(classifyDetailed(r0), r0.saturated);
+  document.getElementById('heroHotLabel').textContent = `${r0.file} · ${areaGroupCode(r0.area)}`;
   document.getElementById('heroMiniHud').innerHTML = `<div><div class="font-bold text-white">${escapeHtml(r0.panelName)}</div><div class="text-slate-400">ΔT ${fmtD(r0.maxTempC - r0.ambientC)} · ${escapeHtml(r0.area)}</div></div><span class="px-2.5 py-1 rounded-lg font-black tabular-nums" style="color:${r0m.hex}; background:${r0m.hex}24;">${fmtT(r0.maxTempC, r0.saturated)}</span>`;
-  const sm = meta(classify(sel), sel.saturated);
+  const sm = metaDetailed(classifyDetailed(sel), sel.saturated);
   document.getElementById('floatingNodeHud').innerHTML = `<div class="flex items-center justify-between gap-2"><span class="font-bold text-white truncate">${escapeHtml(sel.panelName)}</span><span class="px-2 py-0.5 rounded-full font-bold text-[11px]" style="color:${sm.hex}; background:${sm.hex}24;">${sm.label}</span></div><div class="flex items-center justify-between text-slate-300 mono tabular-nums"><span>${escapeHtml(sel.file)}</span><strong class="text-white">${fmtT(sel.maxTempC, sel.saturated)}</strong></div><div class="text-slate-400">ΔT ${fmtD(sel.maxTempC - sel.ambientC)} · ${escapeHtml(sel.area)}</div>`;
   document.getElementById('surfaceTag').innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${sm.hex};"></span><span>${escapeHtml(sel.panelName)}</span><span class="text-slate-400">· ${fmtT(sel.maxTempC, sel.saturated)}</span>`;
   document.getElementById('legMin').textContent = `${tv(sel.ambientC).toFixed(0)}°`;
   document.getElementById('legMax').textContent = `${sel.saturated ? '>' : ''}${tv(sel.maxTempC).toFixed(0)}°`;
   document.getElementById('legBar').style.background = `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map(t => `rgb(${palRGB(t, state.palette).join(',')})`).join(',')})`;
   document.getElementById('surfaceStrip').innerHTML = list.map(r => {
-    const rm = meta(r.status, r.saturated), active = r.id === sel.id;
+    const rm = metaDetailed(classifyDetailed(r), r.saturated), active = r.id === sel.id;
     return `<button onclick="pickRec('${r.id}')" type="button" class="shrink-0 px-2.5 py-1 rounded-lg text-xs border cursor-pointer flex items-center gap-1.5" style="border-color:${active ? rm.hex : 'rgba(255,255,255,0.12)'}; background:${active ? rm.hex + '28' : 'transparent'}; color:#f4f6fb;"><span class="w-2 h-2 rounded-full" style="background:${rm.hex};"></span>${escapeHtml(r.panelName)}</button>`;
   }).join('');
 
@@ -626,15 +990,53 @@ function renderAll() {
 
   const top = [...list].sort((a, b) => b.maxTempC - a.maxTempC).slice(0, 5), maxVal = Math.max(...top.map(r => r.maxTempC), 80);
   document.getElementById('deltaList').innerHTML = top.map(r => {
-    const rm = meta(r.status, r.saturated);
-    return `<div onclick="pickRec('${r.id}')" class="cursor-pointer space-y-1"><div class="flex justify-between text-xs"><span class="text-slate-200 truncate">${escapeHtml(r.panelName)}</span><span class="mono font-bold" style="color:${rm.hex};">${fmtT(r.maxTempC, r.saturated)}</span></div><div class="h-2 rounded-full bg-white/8 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, (r.maxTempC / maxVal) * 100)}%; background:${rm.hex};"></div></div></div>`;
+    const rm = metaDetailed(classifyDetailed(r), r.saturated);
+    return `<div onclick="openPhotoDetail('${r.id}')" class="cursor-pointer space-y-1 hover:opacity-90"><div class="flex justify-between text-xs"><span class="text-slate-200 truncate">${escapeHtml(r.panelName)}</span><span class="mono font-bold" style="color:${rm.hex};">${fmtT(r.maxTempC, r.saturated)}</span></div><div class="h-2 rounded-full bg-white/8 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, (r.maxTempC / maxVal) * 100)}%; background:${rm.hex};"></div></div></div>`;
   }).join('');
 
-  const actionable = list.filter(r => r.status !== 'NORMAL' && (state.analysisFilter === 'all' || r.status === state.analysisFilter));
+  // Dedicated per-photo cards in Section 05
+  const actionable = getActionablePhotos();
   document.getElementById('analysisGrid').innerHTML = actionable.length ? actionable.map(r => {
-    const rm = meta(r.status, r.saturated);
-    return `<div class="panel-glass p-5 space-y-3 border" style="border-color:${rm.hex}44;"><div class="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-white/10"><div><div class="flex flex-wrap items-center gap-2"><h3 class="text-base font-bold text-white">${escapeHtml(r.panelName)}</h3>${r.source === 'REAL' ? `<span class="text-[10px] mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">DATA AKTUAL</span>` : ''}</div><p class="text-xs text-slate-400 mono">${escapeHtml(r.file)} · ${escapeHtml(r.area)} · ${escapeHtml(r.component)}</p></div><div class="text-right"><div class="text-lg font-black tabular-nums" style="color:${rm.hex};">${fmtT(r.maxTempC, r.saturated)}</div><span class="text-[11px] mono font-bold px-2 py-0.5 rounded-full" style="color:${rm.hex}; background:${rm.hex}22;">${rm.label}</span></div></div><div class="text-xs space-y-2 leading-relaxed"><div class="p-2.5 rounded-xl bg-black/45 border border-white/8"><strong class="text-slate-200">Analisis Penyebab:</strong> <span class="text-slate-300">${escapeHtml(r.rootCause)}</span></div><div class="p-2.5 rounded-xl bg-red-500/[0.07] border border-red-500/25"><strong class="text-red-300">Tindakan Segera (Corrective):</strong> <span class="text-slate-200">${escapeHtml(r.corrective)}</span></div><div class="p-2.5 rounded-xl bg-sky-500/[0.07] border border-sky-500/25"><strong class="text-sky-300">Pencegahan (Preventive):</strong> <span class="text-slate-200">${escapeHtml(r.preventive)}</span></div></div><div class="flex items-center justify-between text-xs mono text-slate-400 pt-1"><span>Target SLA: <strong class="text-white">${escapeHtml(r.sla)}</strong></span><span>Emissivity: ${r.emissivity.toFixed(2)} · ΔT ${fmtD(r.deltaT)}</span></div></div>`;
-  }).join('') : `<div class="md:col-span-2 panel-glass p-8 text-center text-xs text-slate-400">Tidak ada foto yang masuk kategori filter ini.</div>`;
+    const rm = metaDetailed(r.detailed, r.saturated);
+    const grp = areaGroupCode(r.area);
+    const src = getPhotoSource(r);
+    const mediaHtml = src.url
+      ? `<img src="${escapeHtml(src.url)}" alt="${escapeHtml(r.panelName)} — ${escapeHtml(r.file)}" loading="lazy" />`
+      : `<canvas class="photo-preview-cv" data-rec-id="${escapeHtml(r.id)}" width="480" height="300"></canvas>`;
+    return `<article onclick="openPhotoDetail('${r.id}')" class="photo-card panel-glass cursor-pointer border flex flex-col justify-between" style="border-color:${rm.hex}44;">
+      <div>
+        <div class="photo-frame">
+          ${mediaHtml}
+          <div class="absolute inset-0 bg-gradient-to-t from-[#080b14] via-transparent to-black/45 pointer-events-none"></div>
+          <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+            <span class="px-2 py-0.5 rounded-full text-[10px] mono font-bold backdrop-blur" style="color:${grp === 'PAO' ? '#4ade80' : '#38bdf8'}; background:rgba(4,6,12,0.78); border:1px solid ${grp === 'PAO' ? 'rgba(74,222,128,0.4)' : 'rgba(56,189,248,0.4)'};">${grp}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] mono font-bold backdrop-blur" style="color:${src.url ? '#4ade80' : '#fbbf24'}; background:rgba(4,6,12,0.78);">${src.url ? 'FOTO AKTUAL' : 'SIMULASI PREVIEW'}</span>
+          </div>
+          <div class="absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2">
+            <span class="text-[10px] mono font-bold px-2 py-0.5 rounded-full" style="color:#fff; background:${rm.hex};">${rm.label}</span>
+            <span class="text-xl font-black tabular-nums text-white drop-shadow">${fmtT(r.maxTempC, r.saturated)}</span>
+          </div>
+        </div>
+        <div class="p-4 space-y-2">
+          <div>
+            <h3 class="text-base font-bold text-white leading-snug">${escapeHtml(r.panelName)}</h3>
+            <p class="text-[11px] mono text-slate-400 truncate">${escapeHtml(r.file)} · ${escapeHtml(r.area)}</p>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed line-clamp-2">${escapeHtml(r.corrective)}</p>
+        </div>
+      </div>
+      <div class="px-4 pb-4 pt-2 border-t border-white/8 flex items-center justify-between gap-2 text-[11px]">
+        <span class="mono text-slate-400 truncate">SLA: <strong class="text-white">${escapeHtml(r.sla)}</strong></span>
+        <span class="font-bold whitespace-nowrap" style="color:${rm.hex};">Buka Analisis →</span>
+      </div>
+    </article>`;
+  }).join('') : `<div class="md:col-span-2 xl:col-span-3 panel-glass p-10 text-center text-xs text-slate-400">Tidak ada foto yang cocok dengan filter area/status ini.</div>`;
+
+  // Render thermal preview canvases for cards without uploaded actual photos yet
+  document.querySelectorAll('.photo-preview-cv').forEach(cv => {
+    const rec = records.find(r => r.id === cv.dataset.recId);
+    if (rec) drawThermalPreviewCanvas(cv, rec);
+  });
 
   document.getElementById('archiveTableBody').innerHTML = folders2026.map(f => {
     const gc = f.grp === 'PSO' ? '#38bdf8' : f.grp === 'PAO' ? '#22c55e' : '#f59e0b';
@@ -655,6 +1057,14 @@ document.getElementById('searchInput').addEventListener('input', e => { state.se
 document.getElementById('replayTermBtn').addEventListener('click', () => runTerminal(records.find(r => r.id === state.selectedId) || records[0]));
 document.getElementById('calPrevBtn').addEventListener('click', () => { state.calYear = 2026; state.calMonth = 11; renderReminderAndCalendar(); });
 document.getElementById('calNextBtn').addEventListener('click', () => { state.calYear = 2027; state.calMonth = 0; renderReminderAndCalendar(); });
+document.querySelectorAll('.aa-btn').forEach(b => b.addEventListener('click', () => {
+  state.analysisArea = b.dataset.aa;
+  document.querySelectorAll('.aa-btn').forEach(x => {
+    const active = x.dataset.aa === state.analysisArea;
+    x.className = `aa-btn px-3 py-1.5 rounded-xl cursor-pointer ${active ? 'bg-sky-500 text-white font-semibold' : 'bg-white/5 border border-white/10 text-slate-300'}`;
+  });
+  renderAll();
+}));
 document.querySelectorAll('.af-btn').forEach(b => b.addEventListener('click', () => {
   state.analysisFilter = b.dataset.af;
   document.querySelectorAll('.af-btn').forEach(x => {
@@ -663,6 +1073,45 @@ document.querySelectorAll('.af-btn').forEach(b => b.addEventListener('click', ()
   });
   renderAll();
 }));
+
+// Photo Detail Modal bindings
+document.getElementById('pdCloseBtn')?.addEventListener('click', closePhotoDetail);
+document.getElementById('pdPrevBtn')?.addEventListener('click', () => stepPhotoDetail(-1));
+document.getElementById('pdNextBtn')?.addEventListener('click', () => stepPhotoDetail(1));
+document.getElementById('photoDetailModal')?.addEventListener('click', e => { if (e.target.id === 'photoDetailModal') closePhotoDetail(); });
+document.getElementById('pdPhotoWrap')?.addEventListener('click', e => e.currentTarget.classList.toggle('zoomed'));
+document.getElementById('pdTabAction')?.addEventListener('click', () => {
+  document.getElementById('pdPaneAction').classList.remove('hidden');
+  document.getElementById('pdPaneParam').classList.add('hidden');
+  document.getElementById('pdTabAction').className = 'px-3.5 py-1.5 rounded-lg font-bold bg-orange-500 text-white cursor-pointer';
+  document.getElementById('pdTabParam').className = 'px-3.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer';
+});
+document.getElementById('pdTabParam')?.addEventListener('click', () => {
+  document.getElementById('pdPaneAction').classList.add('hidden');
+  document.getElementById('pdPaneParam').classList.remove('hidden');
+  document.getElementById('pdTabParam').className = 'px-3.5 py-1.5 rounded-lg font-bold bg-orange-500 text-white cursor-pointer';
+  document.getElementById('pdTabAction').className = 'px-3.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer';
+});
+document.getElementById('pdCopyWaBtn')?.addEventListener('click', async () => {
+  const rec = records.find(r => r.id === state.detailId);
+  if (!rec) return;
+  try {
+    await navigator.clipboard.writeText(buildSinglePhotoWa(rec));
+    document.getElementById('pdCopyStatus').textContent = '✓ Laporan foto ini disalin ke clipboard!';
+  } catch (_) {
+    document.getElementById('pdCopyStatus').textContent = 'Gagal menyalin otomatis.';
+  }
+});
+document.getElementById('pdFocus3dBtn')?.addEventListener('click', () => {
+  const id = state.detailId;
+  closePhotoDetail();
+  if (id) {
+    state.selectedId = id;
+    state.manualOverride = true;
+    renderAll();
+    document.getElementById('bento').scrollIntoView({ behavior: 'smooth' });
+  }
+});
 
 const modal = document.getElementById('uploadModal');
 function calcPrev() {
@@ -720,6 +1169,11 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     modal.classList.add('hidden');
     notifyModal?.classList.add('hidden');
+    closePhotoDetail();
+  } else if (state.detailId && e.key === 'ArrowRight') {
+    stepPhotoDetail(1);
+  } else if (state.detailId && e.key === 'ArrowLeft') {
+    stepPhotoDetail(-1);
   }
 });
 

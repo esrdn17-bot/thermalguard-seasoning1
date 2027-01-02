@@ -1,74 +1,85 @@
 """
-ThermalGuard Seasoning Oil 1 — Ingestion, Sync, Biweekly PM Schedule & Telegram Notifier
+Thermal Camera Checking Report — Seasoning Oil 1
+Ingestion, Upload Foto ke Supabase Storage (`thermal-photos`), Sync & Biweekly PM Schedule Updater.
+
 Membaca folder lokal FLIR 2026, mengekstrak metadata R-JPEG via ExifTool,
-mengklasifikasikan standar internal 5 tingkat (<30 Normal, 40-50 Observation,
-50-60 Warning, 60-70 High Risk, >=70 Suhu Max), menghitung jadwal PM (+14 hari),
-mengirim ke Supabase, dan memicu alert Telegram otomatis.
+mengklasifikasikan standar suhu 5 tingkat:
+  - < 30.0 °C       : NORMAL (30.0–39.9 °C sementara dianggap Normal/Transisi)
+  - 40.0 – 49.9 °C  : OBSERVATION
+  - 50.0 – 59.9 °C  : WARNING
+  - 60.0 – 69.9 °C  : HIGH_RISK
+  - = 70.0 °C       : SUHU_MAX
+  - > 70.0 °C / SAT : MAX_EXCEEDED
+Mengunggah foto asli ke Supabase Storage bucket `thermal-photos` agar tampil langsung di website,
+lalu menyimpan metadata + tindakan lanjut (`pm_actions`) ke database Supabase.
 
 Contoh penggunaan:
   python parser/sync_to_supabase.py --input "D:\\FLIR_2026" --dry-run
-  python parser/sync_to_supabase.py --input "D:\\FLIR_2026" --notify
+  python parser/sync_to_supabase.py --input "D:\\FLIR_2026"
 """
 
 import argparse
 import json
 import os
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 import requests
-
 from parse_flir_rjpeg import (
     CONFIG_PATH,
-    HIGH_MIN_C,
-    MAX_LIMIT_C,
-    OBS_MIN_C,
-    WARN_MIN_C,
     classify_area_group,
     classify_status_detailed,
     extract_flir_metadata,
     to_db_status,
 )
-from telegram_notify import notify_thermal_findings
+
+STORAGE_BUCKET = "thermal-photos"
 
 
-def recommend_actions(detailed_status: str, panel_label: str, max_c: float) -> tuple[str, str, str, str]:
+def safe_slug(text: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9._-]+", "_", text).strip("_")
+
+
+def recommend_actions(detailed_status: str, panel_label: str, max_c: float, is_sat: bool = False) -> tuple[str, str, str, str]:
+    temp_str = f">{max_c:.1f}°C (saturasi)" if is_sat else f"{max_c:.1f}°C"
     if detailed_status == "HIGH_RISK_MAX":
+        label = "MELAMPAUI SUHU MAX (>70°C)" if (is_sat or max_c > 70.0) else "SUHU MAX (70°C)"
         return (
             "P1",
             "Darurat / LOTO (< 24 Jam)",
-            f"SUHU MAX ({max_c:.1f}°C >= {MAX_LIMIT_C:.0f}°C) pada {panel_label}. Segera verifikasi lapangan & LOTO, cek torsi baut/lug terminal, tanda gosong/leleh, dan ukur arus per fasa.",
-            "Re-scan thermal setelah perbaikan pada beban operasi normal. Koreksi emissivity kamera ke 0.85–0.92 & jarak ukur 0.5–1.0 m.",
+            f"{label} ({temp_str}) pada {panel_label}. Segera lakukan verifikasi lapangan & LOTO, periksa torsi baut/lug terminal, tanda gosong/leleh isolasi, dan ukur arus per fasa dengan clamp meter.",
+            "Re-scan thermal setelah perbaikan pada beban >= 70%. Koreksi emissivity kamera ke 0.85–0.90 & jarak ukur 0.5–1.0 m. Naikkan inspeksi menjadi mingguan selama 1 bulan.",
         )
     if detailed_status == "HIGH_RISK":
         return (
             "P1",
             "Segera (<= 48 Jam)",
-            f"HIGH RISK ({max_c:.1f}°C berada di {HIGH_MIN_C:.0f}–{MAX_LIMIT_C:.0f}°C) pada {panel_label}. Jadwalkan inspeksi & pembersihan segera sebelum mencapai suhu max {MAX_LIMIT_C:.0f}°C.",
-            "Pantau ketat & koreksi emissivity ke 0.85–0.92 saat re-scan.",
+            f"HIGH RISK 60–70°C ({temp_str}) pada {panel_label}. Jadwalkan pemeriksaan terminal, pembersihan filter ventilasi/heatsink, dan pengukuran beban arus segera sebelum menembus suhu max 70°C.",
+            "Masukkan pembersihan filter & pengecekan konektor panel ke checklist PM rutin 2 minggu sekali.",
         )
     if detailed_status == "WARNING":
         return (
             "P2",
             "Monitor <= 7 Hari",
-            f"WARNING ({max_c:.1f}°C berada di {WARN_MIN_C:.0f}–{HIGH_MIN_C:.0f}°C) pada {panel_label}. Jadwalkan pemeriksaan konektor, pembersihan debu/residu minyak, dan torque-check saat downtime terdekat.",
-            "Pantau tren suhu pada siklus PM 2 minggu berikutnya agar tidak naik ke > 60°C.",
+            f"WARNING 50–60°C ({temp_str}) pada {panel_label}. Jadwalkan torque-check baut terminal & pembersihan debu/uap minyak saat downtime terdekat.",
+            "Pantau tren kenaikan suhu pada siklus PM 2 minggu berikutnya agar tidak naik ke >= 60°C.",
         )
     if detailed_status == "OBSERVATION":
         return (
             "P3",
             "Observasi (14 Hari)",
-            f"OBSERVATION ({max_c:.1f}°C berada di {OBS_MIN_C:.0f}–{WARN_MIN_C:.0f}°C) pada {panel_label}. Catat sebagai baseline & cek keseragaman beban fasa R-S-T.",
-            "Lanjutkan pemantauan rutin PM per 2 minggu.",
+            f"OBSERVATION 40–50°C ({temp_str}) pada {panel_label}. Catat sebagai baseline & cek keseragaman beban antar fasa saat PM berikutnya.",
+            "Lanjutkan jadwal inspeksi PM thermal kamera per 2 minggu sekali.",
         )
     return (
         "P4",
         "Rutin (14 Hari)",
-        "Kondisi aman (< 30°C Normal; rentang 30–39.9°C sementara dikelompokkan Normal). Tidak diperlukan tindakan korektif.",
+        "Kondisi aman (< 40°C). Tidak diperlukan tindakan korektif.",
         "Lanjutkan jadwal inspeksi PM thermal kamera per 2 minggu sekali.",
     )
 
 
-def build_payload(image_path: Path, folder_name: str) -> dict:
+def build_payload(image_path: Path, folder_name: str, folder_year_month: str = "2026-00") -> dict:
     meta = extract_flir_metadata(image_path)
     max_c = float(meta["max_temp_c"] or 0.0)
     amb_c = float(meta["ambient_temp_c"] or 30.0)
@@ -78,10 +89,15 @@ def build_payload(image_path: Path, folder_name: str) -> dict:
     area_group = classify_area_group(folder_name, meta["raw_flir_notes"])
     emiss = float(meta["emissivity"] or 1.0)
     dist = float(meta["distance_m"] or 0.0)
-    panel_label = meta["panel_label"] or meta["file_name"]
-    priority, sla, corr, prev = recommend_actions(detailed, panel_label, max_c)
+    priority, sla, corr, prev = recommend_actions(
+        detailed, meta["raw_flir_notes"] or meta["file_name"], max_c, is_sat
+    )
+
+    storage_path = f"{safe_slug(folder_year_month)}/{safe_slug(area_group)}/{safe_slug(image_path.name)}"
 
     return {
+        "local_path": image_path,
+        "storage_path": storage_path,
         "inspection": {
             "file_sha256": meta["file_sha256"],
             "file_name": meta["file_name"],
@@ -98,11 +114,11 @@ def build_payload(image_path: Path, folder_name: str) -> dict:
             "status": db_status,
             "calibration_flag": emiss >= 0.99 or dist == 0.0,
             "is_real_sample": True,
+            "storage_path": storage_path,
         },
         "meta": {
             "source_folder": folder_name,
             "area_group": area_group,
-            "panel_label": panel_label,
             "detailed_status": detailed,
             "priority": priority,
             "sla_label": sla,
@@ -110,6 +126,21 @@ def build_payload(image_path: Path, folder_name: str) -> dict:
             "preventive_action": prev,
         },
     }
+
+
+def upload_photo_to_storage(local_path: Path, storage_path: str, supabase_url: str, service_key: str) -> str:
+    url = f"{supabase_url}/storage/v1/object/{STORAGE_BUCKET}/{storage_path}"
+    mime = "image/jpeg" if local_path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": mime,
+        "x-upsert": "true",
+    }
+    with local_path.open("rb") as f:
+        resp = requests.post(url, headers=headers, data=f.read(), timeout=45)
+    resp.raise_for_status()
+    return f"{supabase_url}/storage/v1/object/public/{STORAGE_BUCKET}/{storage_path}"
 
 
 def compute_next_pm(latest_capture_iso: str, interval_days: int = 14) -> tuple[str, str]:
@@ -126,22 +157,28 @@ def compute_next_pm(latest_capture_iso: str, interval_days: int = 14) -> tuple[s
     return due.date().isoformat(), reminder
 
 
-def push_to_supabase(payload: dict, supabase_url: str, service_key: str) -> None:
+def push_to_supabase(payload: dict, supabase_url: str, service_key: str, upload_photo: bool = True) -> None:
+    if upload_photo:
+        public_url = upload_photo_to_storage(
+            payload["local_path"], payload["storage_path"], supabase_url, service_key
+        )
+        payload["inspection"]["photo_url"] = public_url
+
     headers = {
         "apikey": service_key,
         "Authorization": f"Bearer {service_key}",
         "Content-Type": "application/json",
-        "Prefer": "resolution=ignore-duplicates,return=representation",
+        "Prefer": "resolution=merge-duplicates,return=representation",
     }
     resp = requests.post(
-        f"{supabase_url}/rest/v1/thermal_inspections",
+        f"{supabase_url}/rest/v1/thermal_inspections?on_conflict=file_sha256",
         headers=headers,
         data=json.dumps(payload["inspection"]),
         timeout=20,
     )
     resp.raise_for_status()
     rows = resp.json()
-    if rows and payload["inspection"]["status"] in ("CRITICAL", "WARNING"):
+    if rows and payload["meta"]["detailed_status"] in ("HIGH_RISK_MAX", "HIGH_RISK", "WARNING", "OBSERVATION"):
         action_body = {
             "inspection_id": rows[0]["id"],
             "priority": payload["meta"]["priority"],
@@ -149,7 +186,7 @@ def push_to_supabase(payload: dict, supabase_url: str, service_key: str) -> None
             "corrective_action": payload["meta"]["corrective_action"],
             "preventive_action": payload["meta"]["preventive_action"],
             "pic_role": "Maintenance Engineering",
-            "action_status": "OPEN",
+            "action_status": "OPEN" if payload["meta"]["detailed_status"] != "OBSERVATION" else "CLOSED",
         }
         requests.post(
             f"{supabase_url}/rest/v1/pm_actions",
@@ -160,16 +197,10 @@ def push_to_supabase(payload: dict, supabase_url: str, service_key: str) -> None
 
 
 def main():
-    try:
-        from dotenv import load_dotenv
-        load_dotenv()
-    except ImportError:
-        pass
-
-    parser = argparse.ArgumentParser(description="Sync FLIR C3-X 2026 R-JPEG photos to Supabase + Telegram alerts")
-    parser.add_argument("--input", required=True, help="Root folder lokal hasil FLIR Ignite Sync / Drive 2026")
-    parser.add_argument("--dry-run", action="store_true", help="Tampilkan hasil parsing tanpa upload ke Supabase")
-    parser.add_argument("--notify", action="store_true", help="Kirim notifikasi Telegram bila ada Warning/High Risk/Overdue/Upcoming")
+    parser = argparse.ArgumentParser(description="Sync FLIR C3-X 2026 R-JPEG photos & images to Supabase")
+    parser.add_argument("--input", required=True, help="Root folder lokal hasil download FLIR Ignite 2026")
+    parser.add_argument("--dry-run", action="store_true", help="Tampilkan hasil parsing tanpa upload")
+    parser.add_argument("--no-photo-upload", action="store_true", help="Skip upload file gambar ke Supabase Storage")
     args = parser.parse_args()
 
     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
@@ -183,44 +214,31 @@ def main():
 
     processed = 0
     latest_date = None
-    alert_findings = []
-    for img in sorted(root.rglob("*.jpg")):
-        rel_folder = img.parent.name.lower()
-        if "2026" not in rel_folder and rel_folder not in allowed_folders:
+    for img in sorted(root.rglob("*")):
+        if img.suffix.lower() not in (".jpg", ".jpeg"):
             continue
-        payload = build_payload(img, img.parent.name)
+        rel_folder = img.parent.name.lower()
+        if "2026" not in rel_folder and rel_folder not in allowed_folders and "2026" not in str(img.parent):
+            continue
+        ym = allowed_folders.get(rel_folder, {}).get("year_month", "2026-00")
+        payload = build_payload(img, img.parent.name, ym)
         processed += 1
         cap = payload["inspection"]["captured_at"]
         if cap and (latest_date is None or cap > latest_date):
             latest_date = cap
-        detailed = payload["meta"]["detailed_status"]
-        if detailed in ("WARNING", "HIGH_RISK", "HIGH_RISK_MAX"):
-            alert_findings.append({
-                "file_name": payload["inspection"]["file_name"],
-                "panel_label": payload["meta"]["panel_label"],
-                "area_group": payload["meta"]["area_group"],
-                "max_temp_c": payload["inspection"]["max_temp_c"],
-                "is_saturated": payload["inspection"]["is_saturated"],
-                "detailed_status": detailed,
-            })
         print(
-            f"[{detailed:13s}] {payload['meta']['area_group']:21s} | "
-            f"{img.name} | {payload['meta']['panel_label']} | Max={payload['inspection']['max_temp_c']}C"
+            f"[{payload['meta']['detailed_status']:13s}] {payload['meta']['area_group']:21s} | "
+            f"{img.name} | Max={payload['inspection']['max_temp_c']}C | Notes='{payload['inspection']['raw_flir_notes']}'"
         )
         if not args.dry_run:
             if not service_key:
                 raise SystemExit("ERROR: Set SUPABASE_SERVICE_ROLE_KEY terlebih dahulu.")
-            push_to_supabase(payload, supabase_url, service_key)
+            push_to_supabase(payload, supabase_url, service_key, upload_photo=not args.no_photo_upload)
 
-    print(f"Selesai memproses {processed} file R-JPEG tahun 2026. Temuan Warning/High Risk: {len(alert_findings)}.")
-    due, rem = (None, None)
+    print(f"Selesai memproses {processed} file R-JPEG tahun 2026.")
     if latest_date:
         due, rem = compute_next_pm(latest_date, 14)
         print(f"Jadwal PM 2 minggu berikutnya: {due} (Status: {rem})")
-
-    if args.notify:
-        sent = notify_thermal_findings(alert_findings, due, rem)
-        print("Notifikasi Telegram terkirim." if sent else "Tidak ada notifikasi Telegram yang dikirim.")
 
 
 if __name__ == "__main__":

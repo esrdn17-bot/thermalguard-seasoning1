@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>THERMALGUARD — Seasoning Oil 1 | 3D Thermal Monitoring</title>
+  <title>Thermal Camera Checking Report — Seasoning Oil 1</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="./styles.css" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -27,10 +27,10 @@
   <header class="fixed top-0 left-0 right-0 z-50 px-3 sm:px-6 pt-3 pointer-events-none">
     <div class="max-w-7xl mx-auto dock rounded-2xl px-3 py-2 flex items-center justify-between gap-2 pointer-events-auto">
       <a href="#top" class="flex items-center gap-2.5 shrink-0">
-        <span class="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black text-white" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 0 20px rgba(255,90,31,0.48);">TG</span>
+        <span class="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black text-white" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 0 20px rgba(255,90,31,0.48);">TC</span>
         <span class="hidden sm:block leading-tight">
-          <span class="block text-xs font-extrabold tracking-widest text-white">THERMALGUARD</span>
-          <span class="block text-[11px] mono text-slate-400">SEASONING OIL 1</span>
+          <span class="block text-xs font-extrabold tracking-wide text-white">Thermal Camera Checking Report</span>
+          <span class="block text-[11px] mono text-slate-400">SEASONING OIL 1 · PSO &amp; PAO</span>
         </span>
       </a>
       <nav class="flex items-center gap-1 overflow-x-auto hide-scroll text-xs font-medium text-slate-300">
@@ -72,7 +72,7 @@
           Monitoring suhu panel listrik berbasis <strong class="text-white">3D Digital Twin</strong> untuk Departemen <strong class="text-white">Seasoning Oil 1</strong> — standar suhu terbaru: <strong class="text-emerald-300">&lt;30 °C Normal</strong>, <strong class="text-sky-300">40–50 °C Observation</strong>, <strong class="text-amber-300">50–60 °C Warning</strong>, <strong class="text-orange-400">&gt;60 °C High Risk</strong> &amp; <strong class="text-red-400">70 °C Suhu Max</strong>.
         </p>
         <div class="flex flex-wrap items-center gap-3">
-          <a href="#analysis" class="magnetic px-5 py-3 rounded-2xl text-sm font-bold text-white inline-flex items-center gap-2" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 12px 32px rgba(255, 65, 35, 0.38);">Analisis ≥50° / ≥60°C ↓</a>
+          <a href="#analysis" class="magnetic px-5 py-3 rounded-2xl text-sm font-bold text-white inline-flex items-center gap-2" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c); box-shadow: 0 12px 32px rgba(255, 65, 35, 0.38);">Analisis per Foto ↓</a>
           <a href="#schedule" class="magnetic px-5 py-3 rounded-2xl text-sm font-semibold text-slate-200 border border-white/15 bg-white/[0.04] hover:bg-white/[0.09]">History &amp; Jadwal 2 Minggu</a>
         </div>
         <div id="heroStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1"></div>
@@ -359,21 +359,36 @@
   </section>
 
   <section id="analysis" class="max-w-7xl mx-auto px-4 sm:px-8 py-12 space-y-6">
-    <div class="sr flex flex-col md:flex-row md:items-end justify-between gap-4">
-      <div class="space-y-1.5">
-        <p class="text-xs mono tracking-[0.28em] text-red-400">05 // ANALISIS TINDAKAN LANJUT PER FOTO</p>
-        <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">Tindak Lanjut Foto ≥40 °C s/d 70 °C Max</h2>
-        <p class="text-xs text-slate-400">Daftar analisis per foto berdasarkan standar baru: <strong>Observation (40–50 °C)</strong>, <strong>Warning (50–60 °C)</strong>, <strong>High Risk (&gt;60 °C)</strong>, dan <strong>Suhu Max (≥70 °C)</strong>.</p>
+    <div class="sr flex flex-col gap-4">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="space-y-1.5">
+          <p class="text-xs mono tracking-[0.28em] text-red-400">05 // ANALISIS &amp; TINDAKAN LANJUT PER FOTO</p>
+          <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">Galeri Analisis Foto Panel PSO &amp; PAO</h2>
+          <p class="text-xs text-slate-400 max-w-2xl">Setiap foto dengan indikator <strong>Warning (50–60 °C)</strong>, <strong>High Risk (60–70 °C)</strong>, <strong>Suhu Max (70 °C)</strong>, maupun <strong>Melampaui Max (&gt;70 °C / SAT)</strong> memiliki tampilan &amp; menu analisis tindakan lanjutan masing-masing. Klik kartu foto untuk membuka detail lengkap &amp; checklist lapangan.</p>
+        </div>
+        <div id="photoSyncNote" class="dock rounded-xl px-3.5 py-2 text-[11px] mono text-amber-300 border border-amber-500/30 shrink-0">
+          Menunggu upload foto asli FLIR 2026 ke Storage
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5 text-xs" id="analysisFilterBtns">
-        <button data-af="all" class="af-btn px-3 py-1.5 rounded-xl bg-orange-500 text-white font-semibold cursor-pointer">Semua (≥40°C)</button>
-        <button data-af="MAX_CRITICAL" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Suhu Max (≥70°C)</button>
-        <button data-af="HIGH_RISK" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">High Risk (60–70°C)</button>
-        <button data-af="WARNING" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Warning (50–60°C)</button>
-        <button data-af="OBSERVATION" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Observation (40–50°C)</button>
+
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs" id="analysisAreaBtns">
+          <button data-aa="all" class="aa-btn px-3 py-1.5 rounded-xl bg-sky-500 text-white font-semibold cursor-pointer">Semua Area</button>
+          <button data-aa="Pre-Process" class="aa-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">PSO · Pre-Process</button>
+          <button data-aa="Main Process (Kajiwara)" class="aa-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">PSO · Kajiwara</button>
+          <button data-aa="Packing" class="aa-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">PAO · Packing</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs" id="analysisFilterBtns">
+          <button data-af="all" class="af-btn px-3 py-1.5 rounded-xl bg-orange-500 text-white font-semibold cursor-pointer">Semua (≥40°C)</button>
+          <button data-af="MAX_EXCEEDED" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">&gt;Max (&gt;70°C / SAT)</button>
+          <button data-af="MAX_AT_LIMIT" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Suhu Max (70°C)</button>
+          <button data-af="HIGH_RISK" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">High Risk (60–70°C)</button>
+          <button data-af="WARNING" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Warning (50–60°C)</button>
+          <button data-af="OBSERVATION" class="af-btn px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 cursor-pointer">Observation (40–50°C)</button>
+        </div>
       </div>
     </div>
-    <div id="analysisGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    <div id="analysisGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
   </section>
 
   <section id="archive" class="max-w-7xl mx-auto px-4 sm:px-8 pt-10 pb-20 space-y-6">
@@ -399,7 +414,7 @@
       </table>
     </div>
     <footer class="pt-6 border-t border-white/10 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <span>THERMALGUARD // Seasoning Oil 1 · &lt;30 Normal · 40–50 Obs · 50–60 Warn · &gt;60 High Risk · 70 Max</span>
+      <span>Thermal Camera Checking Report // Seasoning Oil 1 · &lt;30 Normal · 40–50 Obs · 50–60 Warn · 60–70 High Risk · 70 Max · &gt;70 Melampaui Max</span>
       <span>Read-Only Publik · Identik di Localhost &amp; Vercel</span>
     </footer>
   </section>
@@ -430,6 +445,110 @@
           <button type="submit" class="px-3.5 py-1.5 rounded-xl font-bold text-white cursor-pointer" style="background: linear-gradient(135deg, #ff5a1f, #ff2e4c);">Lihat Simulasi</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="photoDetailModal" class="hidden fixed inset-0 z-[96] flex items-center justify-center p-2 sm:p-5 overflow-y-auto" style="background: rgba(3,5,10,0.88); backdrop-filter: blur(12px);">
+    <div class="dock rounded-2xl max-w-6xl w-full max-h-[94vh] flex flex-col border border-white/15 overflow-hidden shadow-2xl">
+      <div class="px-4 sm:px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-black/40 shrink-0">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="pdAreaBadge" class="text-[11px] mono font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">PSO</span>
+            <span id="pdStatusBadge" class="text-[11px] mono font-bold px-2 py-0.5 rounded-full">STATUS</span>
+            <span id="pdSourceBadge" class="text-[10px] mono px-2 py-0.5 rounded bg-white/10 text-slate-200">DATA</span>
+          </div>
+          <h3 id="pdTitle" class="text-base sm:text-lg font-black text-white truncate mt-1">Detail Analisis Foto</h3>
+          <p id="pdSubtitle" class="text-xs mono text-slate-400 truncate"></p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs shrink-0">
+          <button id="pdPrevBtn" type="button" class="dock rounded-xl px-2.5 py-1.5 text-slate-200 hover:bg-white/10 cursor-pointer" title="Foto sebelumnya (←)">←</button>
+          <span id="pdCounter" class="mono text-[11px] text-slate-400 px-1.5 tabular-nums">1 / 1</span>
+          <button id="pdNextBtn" type="button" class="dock rounded-xl px-2.5 py-1.5 text-slate-200 hover:bg-white/10 cursor-pointer" title="Foto berikutnya (→)">→</button>
+          <button id="pdCloseBtn" type="button" class="ml-1 rounded-xl w-8 h-8 flex items-center justify-center border border-white/15 text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer" title="Tutup (Esc)">✕</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-0 flex-1 overflow-y-auto">
+        <div class="lg:col-span-6 p-4 sm:p-5 bg-[#050810] border-b lg:border-b-0 lg:border-r border-white/10 space-y-3">
+          <div id="pdPhotoWrap" class="detail-photo-wrap relative rounded-2xl overflow-hidden border border-white/12 bg-black aspect-[4/3] flex items-center justify-center">
+            <img id="pdRealImg" alt="Foto Thermal FLIR" class="hidden w-full h-full object-contain bg-black" />
+            <canvas id="pdThermalCanvas" class="w-full h-full block"></canvas>
+            <div id="pdPhotoSourcePill" class="absolute top-3 left-3 dock rounded-full px-2.5 py-1 text-[10px] mono font-bold"></div>
+            <div id="pdTempOverlay" class="absolute bottom-3 right-3 dock rounded-xl px-3 py-1.5 text-lg font-black tabular-nums"></div>
+          </div>
+          <div id="pdPhotoNotice" class="text-[11px] text-amber-300/95 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2"></div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/8"><div class="text-[10px] mono text-slate-400">TANGGAL AMBIL</div><div id="pdCapturedAt" class="font-semibold text-white mono text-[11px] mt-0.5">-</div></div>
+            <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/8"><div class="text-[10px] mono text-slate-400">KAMERA</div><div id="pdCamera" class="font-semibold text-white mono text-[11px] mt-0.5">FLIR C3-X</div></div>
+            <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/8"><div class="text-[10px] mono text-slate-400">EMISSIVITY</div><div id="pdEmiss" class="font-semibold text-white mono text-[11px] mt-0.5">-</div></div>
+            <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/8"><div class="text-[10px] mono text-slate-400">JARAK UKUR</div><div id="pdDist" class="font-semibold text-white mono text-[11px] mt-0.5">-</div></div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span id="pdNotes" class="text-slate-400 truncate"></span>
+            <a id="pdOpenOriginalBtn" href="#" target="_blank" rel="noopener" class="hidden text-sky-400 hover:underline font-semibold shrink-0">Buka Foto Asli ↗</a>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 p-4 sm:p-5 flex flex-col gap-4">
+          <div class="flex items-center gap-1.5 text-xs bg-black/50 p-1 rounded-xl border border-white/10 self-start">
+            <button id="pdTabAction" type="button" class="px-3.5 py-1.5 rounded-lg font-bold bg-orange-500 text-white cursor-pointer">Analisis &amp; Tindakan</button>
+            <button id="pdTabParam" type="button" class="px-3.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer">Parameter &amp; Tren</button>
+          </div>
+
+          <div id="pdPaneAction" class="space-y-3 text-xs leading-relaxed">
+            <div class="p-3.5 rounded-xl bg-black/45 border border-white/10 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="mono text-[11px] text-slate-400">POSISI SUHU VS STANDAR 5 TINGKAT</span>
+                <span id="pdPeakLabel" class="font-black text-sm tabular-nums text-white">-</span>
+              </div>
+              <div class="temp-gauge-track"><span id="pdGaugePin" class="temp-gauge-pin" style="left:50%;"></span></div>
+              <div class="flex justify-between text-[10px] mono text-slate-400">
+                <span>&lt;30 Norm</span><span>40 Obs</span><span>50 Warn</span><span>60 High</span><span>70 Max</span><span>&gt;70+</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
+              <div class="mono text-[11px] font-bold text-slate-200">1. ANALISIS PENYEBAB (ROOT CAUSE)</div>
+              <p id="pdRootCause" class="text-slate-300"></p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-red-500/[0.08] border border-red-500/30 space-y-1">
+              <div class="mono text-[11px] font-bold text-red-300">2. TINDAKAN SEGERA (CORRECTIVE)</div>
+              <p id="pdCorrective" class="text-slate-100"></p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-sky-500/[0.08] border border-sky-500/30 space-y-1">
+              <div class="mono text-[11px] font-bold text-sky-300">3. TINDAKAN PENCEGAHAN (PREVENTIVE)</div>
+              <p id="pdPreventive" class="text-slate-100"></p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="mono text-[11px] font-bold text-emerald-300">4. CHECKLIST VERIFIKASI LAPANGAN (LOKAL)</span>
+                <span id="pdCheckCount" class="mono text-[10px] text-emerald-200">0/4</span>
+              </div>
+              <div id="pdChecklist" class="space-y-1.5"></div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+              <div class="text-[11px] mono text-slate-400">
+                SLA: <strong id="pdSla" class="text-white"></strong> · Status: <strong id="pdActionStatus" class="text-amber-300"></strong>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="pdCopyWaBtn" type="button" class="px-3 py-1.5 rounded-xl border border-white/15 text-slate-200 hover:bg-white/10 font-semibold cursor-pointer">Salin Laporan WA</button>
+                <a id="pdSendWaBtn" href="#" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl font-bold text-white" style="background: linear-gradient(135deg, #10b981, #059669);">Kirim WA Foto Ini ↗</a>
+                <button id="pdFocus3dBtn" type="button" class="px-3 py-1.5 rounded-xl border border-orange-500/40 bg-orange-500/15 text-orange-300 hover:bg-orange-500/25 font-semibold cursor-pointer">Fokus 3D Plant</button>
+              </div>
+            </div>
+            <div id="pdCopyStatus" class="text-[11px] text-emerald-400 text-right h-4"></div>
+          </div>
+
+          <div id="pdPaneParam" class="hidden space-y-3 text-xs">
+            <div id="pdParamGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+            <div id="pdCalWarning" class="hidden p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-200 leading-relaxed"></div>
+            <div class="p-3.5 rounded-xl bg-black/45 border border-white/10 space-y-2">
+              <div class="mono text-[11px] text-slate-400">TREN 6 BULAN PANEL INI (JUL – DES 2026)</div>
+              <div id="pdTrendChart" class="w-full"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

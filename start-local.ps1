@@ -9,7 +9,7 @@ $prefix = "http://localhost:$Port/"
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($prefix)
 $listener.Start()
-Write-Host "ThermalGuard 3D berjalan di $prefix (Tekan Ctrl+C untuk berhenti)" -ForegroundColor Green
+Write-Host "Thermal Camera Checking Report berjalan di $prefix (Tekan Ctrl+C untuk berhenti)" -ForegroundColor Green
 if (-not $NoOpen) { Start-Process $prefix }
 
 $mimeMap = @{
